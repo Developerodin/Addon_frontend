@@ -55,6 +55,7 @@ export default function UpcomingTab({ floorName }: UpcomingTabProps) {
     try {
       const data = await containersMasterService.getByFloorWithArticles(floorName.trim(), {
         status: "ACTIVE",
+        contentDomain: "production",
       });
       setFloorLabel(data.floor ?? floorName);
       setContainerCount(data.count ?? data.containers?.length ?? 0);
