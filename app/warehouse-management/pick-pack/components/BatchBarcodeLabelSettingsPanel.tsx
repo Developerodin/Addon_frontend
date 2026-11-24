@@ -2,6 +2,8 @@
 
 import React, { useMemo, useState } from "react";
 import { toast } from "react-hot-toast";
+import { printOneTestBarcodeLabel } from "./BatchBarcodePrint";
+import type { BarcodePrintDestination } from "./BatchBarcodePrintModal";
 import BatchBarcodeLabelPreview from "./BatchBarcodeLabelPreview";
 import {
   centerProductLabelOnRoll,
@@ -17,16 +19,22 @@ import {
   type ProductLabelOrientation,
 } from "./productBarcodeLabelLayoutSettings";
 import {
+  LABEL_FONT_FAMILY_OPTIONS,
   LABEL_FONT_MM_STEP,
+  LABEL_FONT_PT_STEP,
   LABEL_TYPE_GROUPS,
   clampLabelFontMm,
   createDefaultProductLabelTypography,
   getLabelTypeFieldMeta,
   isSameProductLabelTypography,
+  labelFontMmFromPt,
+  labelFontPtFromMm,
   loadProductLabelTypography,
   parseLabelBoldness,
+  parseLabelFontFamily,
   saveProductLabelTypography,
   type LabelBoldness,
+  type LabelFontFamily,
   type LabelTypeFieldId,
   type LabelTypeStyle,
   type ProductLabelTypography,
@@ -34,6 +42,14 @@ import {
 
 export interface BatchBarcodeLabelSettingsPanelProps {
   onBack: () => void;
+  /** When set, user can print test labels from this panel. */
+  batchId?: string;
+  /** Style code for test print (falls back to first picked style). */
+  styleCode?: string;
+  qzReady?: boolean;
+  printBusy?: boolean;
+  /** Called after Save & test print persists layout + typography. */
+  onSettingsSaved?: () => void;
 }
 
 function LabelTypeFieldRow({
@@ -46,23 +62,73 @@ function LabelTypeFieldRow({
   onChange: (id: LabelTypeFieldId, patch: Partial<LabelTypeStyle>) => void;
 }) {
   const meta = getLabelTypeFieldMeta(id);
+  const pt = labelFontPtFromMm(style.fontMm);
   return (
     <tr className="border-t border-gray-100">
       <td className="px-3 py-2 font-semibold text-gray-800">{meta.label}</td>
       <td className="px-3 py-2">
-        <label className="sr-only" htmlFor={`label-font-${id}`}>
-          {meta.kind === "barcode" ? "Height" : "Font size"} for {meta.label}
+        {meta.kind === "barcode" ? (
+          <span className="text-gray-400 text-[11px]">—</span>
+        ) : (
+          <>
+            <label className="sr-only" htmlFor={`label-face-${id}`}>
+              Font for {meta.label}
+            </label>
+            <select
+              id={`label-face-${id}`}
+              value={style.fontFamily}
+              onChange={(e) => onChange(id, { fontFamily: e.target.value as LabelFontFamily })}
+              className="w-full min-w-[7rem] border border-gray-200 rounded px-2 py-1 text-[12px] text-gray-900"
+            >
+              {LABEL_FONT_FAMILY_OPTIONS.map((face) => (
+                <option key={face.id} value={face.id}>
+                  {face.label}
+                </option>
+              ))}
+            </select>
+          </>
+        )}
+      </td>
+      <td className="px-3 py-2">
+        <label className="sr-only" htmlFor={`label-font-mm-${id}`}>
+          {meta.kind === "barcode" ? "Barcode height" : "Size in mm"} for {meta.label}
         </label>
+        <div className="flex flex-wrap items-center gap-1">
         <input
-          id={`label-font-${id}`}
+          id={`label-font-mm-${id}`}
           type="number"
           min={meta.minMm}
           max={meta.maxMm}
           step={LABEL_FONT_MM_STEP}
           value={style.fontMm}
           onChange={(e) => onChange(id, { fontMm: Number(e.target.value) })}
-          className="w-20 border border-gray-200 rounded px-2 py-1 text-right text-[12px] text-gray-900"
+          className="w-[4.25rem] border border-gray-200 rounded px-2 py-1 text-right text-[12px] text-gray-900"
+          title="Millimetres on printed sticker"
         />
+        <span className="text-[10px] text-gray-400">mm</span>
+        {meta.kind === "text" ? (
+          <>
+            <span className="text-[10px] text-gray-300 px-0.5">/</span>
+            <label className="sr-only" htmlFor={`label-font-pt-${id}`}>
+              Size in points for {meta.label}
+            </label>
+            <input
+              id={`label-font-pt-${id}`}
+              type="number"
+              min={labelFontPtFromMm(meta.minMm)}
+              max={labelFontPtFromMm(meta.maxMm)}
+              step={LABEL_FONT_PT_STEP}
+              value={pt}
+              onChange={(e) => onChange(id, { fontMm: labelFontMmFromPt(Number(e.target.value)) })}
+              className="w-[3.25rem] border border-gray-200 rounded px-2 py-1 text-right text-[12px] text-gray-900"
+              title="Points (e.g. 7 pt as in artwork)"
+            />
+            <span className="text-[10px] text-gray-400">pt</span>
+          </>
+        ) : (
+          <span className="text-[10px] text-gray-400">height</span>
+        )}
+        </div>
       </td>
       <td className="px-3 py-2">
         {meta.kind === "barcode" ? (
@@ -76,7 +142,7 @@ function LabelTypeFieldRow({
               id={`label-bold-${id}`}
               value={style.boldness}
               onChange={(e) => onChange(id, { boldness: e.target.value as LabelBoldness })}
-              className="w-full border border-gray-200 rounded px-2 py-1 text-[12px] text-gray-900"
+              className="w-full min-w-[5.5rem] border border-gray-200 rounded px-2 py-1 text-[12px] text-gray-900"
             >
               <option value="regular">Regular</option>
               <option value="bold">Bold</option>
@@ -127,11 +193,17 @@ function LayoutNumberField({
 
 export default function BatchBarcodeLabelSettingsPanel({
   onBack,
+  batchId,
+  styleCode,
+  qzReady = false,
+  printBusy = false,
+  onSettingsSaved,
 }: BatchBarcodeLabelSettingsPanelProps) {
   const [savedType, setSavedType] = useState<ProductLabelTypography>(() => loadProductLabelTypography());
   const [draftType, setDraftType] = useState<ProductLabelTypography>(() => loadProductLabelTypography());
   const [savedLayout, setSavedLayout] = useState<ProductLabelLayout>(() => loadProductLabelLayout());
   const [draftLayout, setDraftLayout] = useState<ProductLabelLayout>(() => loadProductLabelLayout());
+  const [testPrintBusy, setTestPrintBusy] = useState(false);
 
   const draftLayoutNormalized = useMemo(
     () => normalizeProductLabelLayout(draftLayout),
@@ -158,6 +230,8 @@ export default function BatchBarcodeLabelSettingsPanel({
             ? clampLabelFontMm(patch.fontMm, meta.minMm, meta.maxMm)
             : prev[id].fontMm,
         boldness: patch.boldness != null ? parseLabelBoldness(patch.boldness) : prev[id].boldness,
+        fontFamily:
+          patch.fontFamily != null ? parseLabelFontFamily(patch.fontFamily) : prev[id].fontFamily,
       },
     }));
   };
@@ -175,8 +249,48 @@ export default function BatchBarcodeLabelSettingsPanel({
       setSavedLayout(nextLayout);
       setDraftLayout(nextLayout);
       toast.success(`Saved — ${formatProductLabelLayoutSummary(nextLayout)}`);
+      onSettingsSaved?.();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Could not save settings");
+    }
+  };
+
+  const runTestPrint = async (
+    destination: BarcodePrintDestination,
+    saveSettingsFirst: boolean,
+  ) => {
+    if (!batchId) {
+      toast.error("Save picks and open print from a batch to test-print labels");
+      return;
+    }
+    setTestPrintBusy(true);
+    try {
+      let typography = draftType;
+      let layout = draftLayoutNormalized;
+      if (saveSettingsFirst) {
+        typography = saveProductLabelTypography(draftType);
+        layout = saveProductLabelLayout(draftLayoutNormalized);
+        setSavedType(typography);
+        setDraftType(typography);
+        setSavedLayout(layout);
+        setDraftLayout(layout);
+        onSettingsSaved?.();
+      }
+      const ok = await printOneTestBarcodeLabel(batchId, {
+        styleCode,
+        destination,
+        typography,
+        layout,
+      });
+      if (ok) {
+        toast.success(
+          saveSettingsFirst
+            ? "Saved settings and sent 1 test label to the printer"
+            : "Sent 1 test label using current settings on screen",
+        );
+      }
+    } finally {
+      setTestPrintBusy(false);
     }
   };
 
@@ -190,8 +304,9 @@ export default function BatchBarcodeLabelSettingsPanel({
   return (
     <div className="px-4 py-4 space-y-4 text-[12px] text-gray-600">
       <p className="text-[11px] text-gray-500">
-        Set roll size (e.g. 110×70 mm), single or double across, orientation, offsets, and font
-        sizes. Preview matches the saved layout. Save to apply on the next print.
+        Adjust roll layout and every font size / boldness below. The preview updates as you type.
+        Print a test label to check the barcode and text on paper, then Save so the next full print
+        uses these settings.
       </p>
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_auto] items-start">
@@ -358,45 +473,56 @@ export default function BatchBarcodeLabelSettingsPanel({
             </div>
           </section>
 
-          <div className="overflow-x-auto border border-gray-200 rounded-lg min-w-0">
-            <table className="w-full min-w-[380px]">
-              <thead className="bg-gray-50">
-                <tr>
-                  <th className="px-3 py-2 text-left text-[10px] font-bold uppercase text-gray-500">
-                    Label
-                  </th>
-                  <th className="px-3 py-2 text-left text-[10px] font-bold uppercase text-gray-500">
-                    Size (mm)
-                  </th>
-                  <th className="px-3 py-2 text-left text-[10px] font-bold uppercase text-gray-500">
-                    Boldness
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {LABEL_TYPE_GROUPS.map((group) => (
-                  <React.Fragment key={group.title}>
-                    <tr className="bg-gray-50/80">
-                      <td
-                        colSpan={3}
-                        className="px-3 py-1.5 text-[10px] font-bold uppercase tracking-wide text-purple-700"
-                      >
-                        {group.title}
-                      </td>
-                    </tr>
-                    {group.fieldIds.map((id) => (
-                      <LabelTypeFieldRow
-                        key={id}
-                        id={id}
-                        style={draftType[id]}
-                        onChange={updateField}
-                      />
-                    ))}
-                  </React.Fragment>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <section className="border border-purple-100 rounded-lg p-3 bg-purple-50/40 space-y-3 min-w-0">
+            <h3 className="text-[11px] font-bold uppercase text-purple-800">Typography &amp; fonts</h3>
+            <p className="text-[11px] text-gray-600 leading-snug">
+              Default artwork: <strong>Aptos Narrow Regular 7 pt</strong> (legal),{" "}
+              <strong>Tahoma Bold 7 pt</strong> (EAN + product lines). Change font, mm, or pt per
+              row; use <strong>Test print</strong>, then <strong>Save</strong> before a full run.
+            </p>
+            <div className="overflow-x-auto border border-gray-200 rounded-lg bg-white min-w-0">
+              <table className="w-full min-w-[520px]">
+                <thead className="bg-gray-50">
+                  <tr>
+                    <th className="px-3 py-2 text-left text-[10px] font-bold uppercase text-gray-500">
+                      Label line
+                    </th>
+                    <th className="px-3 py-2 text-left text-[10px] font-bold uppercase text-gray-500">
+                      Font
+                    </th>
+                    <th className="px-3 py-2 text-left text-[10px] font-bold uppercase text-gray-500">
+                      Size (mm / pt)
+                    </th>
+                    <th className="px-3 py-2 text-left text-[10px] font-bold uppercase text-gray-500">
+                      Weight
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {LABEL_TYPE_GROUPS.map((group) => (
+                    <React.Fragment key={group.title}>
+                      <tr className="bg-gray-50/80">
+                        <td
+                          colSpan={3}
+                          className="px-3 py-1.5 text-[10px] font-bold uppercase tracking-wide text-purple-700"
+                        >
+                          {group.title}
+                        </td>
+                      </tr>
+                      {group.fieldIds.map((id) => (
+                        <LabelTypeFieldRow
+                          key={id}
+                          id={id}
+                          style={draftType[id]}
+                          onChange={updateField}
+                        />
+                      ))}
+                    </React.Fragment>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
         </div>
 
         <div className="order-first lg:order-last lg:sticky lg:top-14">
@@ -404,29 +530,72 @@ export default function BatchBarcodeLabelSettingsPanel({
         </div>
       </div>
 
-      <div className="flex flex-wrap justify-end gap-2 pt-1">
-        <button
-          type="button"
-          onClick={onBack}
-          className="px-3 py-1.5 text-[11px] font-bold text-gray-600 border border-gray-200 rounded hover:bg-gray-50"
-        >
-          Back
-        </button>
-        <button
-          type="button"
-          onClick={handleReset}
-          className="px-3 py-1.5 text-[11px] font-bold text-gray-700 border border-gray-200 rounded hover:bg-gray-50"
-        >
-          Reset defaults
-        </button>
-        <button
-          type="button"
-          onClick={handleSave}
-          disabled={!dirty}
-          className="px-3 py-1.5 text-[11px] font-bold text-white bg-purple-600 rounded hover:bg-purple-700 disabled:opacity-40"
-        >
-          Save
-        </button>
+      <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-gray-100">
+        <div className="flex flex-wrap gap-2">
+          {batchId ? (
+            <>
+              <button
+                type="button"
+                disabled={testPrintBusy || printBusy}
+                onClick={() => void runTestPrint("browser", false)}
+                className="px-3 py-1.5 text-[11px] font-bold text-gray-700 border border-gray-200 rounded hover:bg-gray-50 disabled:opacity-40"
+                title="One label with current on-screen font and layout settings"
+              >
+                Test print (browser)
+              </button>
+              <button
+                type="button"
+                disabled={testPrintBusy || printBusy || !qzReady}
+                onClick={() => void runTestPrint("qz", false)}
+                className="px-3 py-1.5 text-[11px] font-bold text-gray-700 border border-gray-200 rounded hover:bg-gray-50 disabled:opacity-40"
+                title={
+                  qzReady
+                    ? "One label via QZ Tray using current on-screen settings"
+                    : "Connect QZ Tray on the batch page"
+                }
+              >
+                Test print (QZ)
+              </button>
+              <button
+                type="button"
+                disabled={testPrintBusy || printBusy || !qzReady}
+                onClick={() => void runTestPrint("qz", true)}
+                className="px-3 py-1.5 text-[11px] font-bold text-purple-800 border border-purple-200 rounded bg-purple-50 hover:bg-purple-100 disabled:opacity-40"
+                title="Save settings, then print one test label (reprint after tuning)"
+              >
+                Save &amp; test print
+              </button>
+            </>
+          ) : (
+            <span className="text-[11px] text-gray-400 self-center">
+              Open label print from a batch to test-print on the printer.
+            </span>
+          )}
+        </div>
+        <div className="flex flex-wrap justify-end gap-2">
+          <button
+            type="button"
+            onClick={onBack}
+            className="px-3 py-1.5 text-[11px] font-bold text-gray-600 border border-gray-200 rounded hover:bg-gray-50"
+          >
+            Back
+          </button>
+          <button
+            type="button"
+            onClick={handleReset}
+            className="px-3 py-1.5 text-[11px] font-bold text-gray-700 border border-gray-200 rounded hover:bg-gray-50"
+          >
+            Reset defaults
+          </button>
+          <button
+            type="button"
+            onClick={handleSave}
+            disabled={!dirty}
+            className="px-3 py-1.5 text-[11px] font-bold text-white bg-purple-600 rounded hover:bg-purple-700 disabled:opacity-40"
+          >
+            Save
+          </button>
+        </div>
       </div>
     </div>
   );

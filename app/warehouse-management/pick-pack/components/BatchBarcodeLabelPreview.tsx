@@ -14,6 +14,7 @@ import {
 } from "./productBarcodeLabelLayoutSettings";
 import {
   boldnessFontWeight,
+  labelFontFamilyCss,
   type LabelTypeFieldId,
   type ProductLabelTypography,
 } from "./productBarcodeLabelSettings";
@@ -47,6 +48,7 @@ function typeStyle(
   const style = typography[id];
   return {
     fontSize: `${style.fontMm}mm`,
+    fontFamily: labelFontFamilyCss(style.fontFamily),
     fontWeight: boldnessFontWeight(style.boldness),
     WebkitTextStroke: extraStroke(style.boldness),
   };
@@ -105,7 +107,7 @@ function SingleStickerPreview({
 
   return (
     <div
-      className="box-border bg-white border border-gray-400 overflow-hidden text-black font-[Arial,Helvetica,sans-serif] absolute"
+      className="box-border bg-white border border-gray-400 overflow-hidden text-black absolute"
       style={{
         left: `${productLabelStickerLeftMm(layout, columnIndex)}mm`,
         top: `${layout.offsetYMm}mm`,

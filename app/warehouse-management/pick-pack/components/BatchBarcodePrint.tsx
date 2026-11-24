@@ -23,8 +23,12 @@ import { printHtmlLabelsViaQz } from "@/shared/utils/qzTrayOther";
 import {
   loadProductLabelLayout,
   productLabelRollPageSizeMm,
+  type ProductLabelLayout,
 } from "./productBarcodeLabelLayoutSettings";
-import { loadProductLabelTypography } from "./productBarcodeLabelSettings";
+import {
+  loadProductLabelTypography,
+  type ProductLabelTypography,
+} from "./productBarcodeLabelSettings";
 
 /** Rasterize JsBarcode SVG at ~2× 203dpi so QZ JavaFX HTML print stays sharp. */
 const QZ_BARCODE_PNG_W = 720;
@@ -163,18 +167,24 @@ function expandStickerMarkup(
  * @param labels - Label payloads from the API
  * @param destination - QZ Tray thermal print or browser fallback
  */
+export interface ProductLabelPrintOverrides {
+  typography?: ProductLabelTypography;
+  layout?: ProductLabelLayout;
+}
+
 export async function printBatchBarcodeLabels(
   batchNumber: string,
   labels: PickListBatchBarcodeLabel[],
   destination: BarcodePrintDestination = "qz",
+  overrides?: ProductLabelPrintOverrides,
 ): Promise<boolean> {
   if (!labels.length) {
     toast.error("No labels to print");
     return false;
   }
 
-  const typography = loadProductLabelTypography();
-  const layout = loadProductLabelLayout();
+  const typography = overrides?.typography ?? loadProductLabelTypography();
+  const layout = overrides?.layout ?? loadProductLabelLayout();
   const page = productLabelRollPageSizeMm(layout);
 
   if (destination === "browser") {
@@ -319,6 +329,44 @@ export async function printStyleBatchBarcodes(
   destination: BarcodePrintDestination = "qz",
 ): Promise<BarcodePrintResult | null> {
   return printBatchBarcodes(batchId, mode, customQty, styleCode, remarks, destination);
+}
+
+/**
+ * Print one physical label using on-screen typography/layout (e.g. from label settings draft).
+ * Does not write print history — use after tuning fonts, then save and run a full print.
+ */
+export async function printOneTestBarcodeLabel(
+  batchId: string,
+  options: {
+    styleCode?: string;
+    destination?: BarcodePrintDestination;
+    typography?: ProductLabelTypography;
+    layout?: ProductLabelLayout;
+  },
+): Promise<boolean> {
+  const destination = options.destination ?? "qz";
+  const typography = options.typography ?? loadProductLabelTypography();
+  const layout = options.layout ?? loadProductLabelLayout();
+
+  try {
+    const payload = await whmsPickListBatches.barcodes(
+      batchId,
+      options.styleCode ? { styleCode: options.styleCode } : undefined,
+    );
+    const sample = payload.labels.find((l) => Number(l.quantity || 0) > 0);
+    if (!sample) {
+      toast.error("No picked labels to use for a test print");
+      return false;
+    }
+    const one: PickListBatchBarcodeLabel = { ...sample, quantity: 1 };
+    const title = options.styleCode
+      ? `${payload.batchNumber} — test — ${options.styleCode}`
+      : `${payload.batchNumber} — test`;
+    return printBatchBarcodeLabels(title, [one], destination, { typography, layout });
+  } catch (err) {
+    toast.error(err instanceof Error ? err.message : "Could not load label for test print");
+    return false;
+  }
 }
 
 /** @deprecated Use printBatchBarcodes with mode argument */

@@ -20,6 +20,7 @@ type PrintScope = "single" | "all";
 
 export interface BatchBarcodePrintModalProps {
   open: boolean;
+  batchId?: string;
   batchNumber: string;
   /** When set, printing is scoped to one style code. */
   styleCode?: string;
@@ -50,6 +51,7 @@ export interface BatchBarcodePrintModalProps {
  */
 export default function BatchBarcodePrintModal({
   open,
+  batchId,
   batchNumber,
   styleCode: initialStyleCode,
   styleOptions = [],
@@ -67,9 +69,10 @@ export default function BatchBarcodePrintModal({
   const [selectedStyleCode, setSelectedStyleCode] = useState<string>("");
   const [remarks, setRemarks] = useState("");
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsRevision, setSettingsRevision] = useState(0);
   const layoutSummary = useMemo(
     () => formatProductLabelLayoutSummary(loadProductLabelLayout()),
-    [open, settingsOpen],
+    [open, settingsOpen, settingsRevision],
   );
 
   const selectableStyles = useMemo(
@@ -168,7 +171,7 @@ export default function BatchBarcodePrintModal({
       <div className={`bg-white rounded-lg shadow-xl w-full border border-gray-200 max-h-[90vh] overflow-y-auto ${settingsOpen ? "max-w-5xl" : "max-w-lg"}`}>
         <div className="px-4 py-3 border-b border-gray-100 flex items-center justify-between sticky top-0 bg-white z-10">
           <h2 id="barcode-print-title" className="text-sm font-bold text-gray-800">
-            {settingsOpen ? "Label type" : "Print Barcodes"}
+            {settingsOpen ? "Label layout & fonts" : "Print Barcodes"}
           </h2>
           <div className="flex items-center gap-1">
             <button
@@ -197,7 +200,14 @@ export default function BatchBarcodePrintModal({
         </div>
 
         {settingsOpen ? (
-          <BatchBarcodeLabelSettingsPanel onBack={() => setSettingsOpen(false)} />
+          <BatchBarcodeLabelSettingsPanel
+            onBack={() => setSettingsOpen(false)}
+            batchId={batchId}
+            styleCode={resolvedStyleCode}
+            qzReady={qzReady}
+            printBusy={busy}
+            onSettingsSaved={() => setSettingsRevision((n) => n + 1)}
+          />
         ) : (
           <>
         <div className="px-4 py-4 space-y-4 text-[12px] text-gray-600">

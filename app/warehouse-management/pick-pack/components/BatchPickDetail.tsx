@@ -479,6 +479,7 @@ export default function BatchPickDetail({ batch, onBatchUpdated }: BatchPickDeta
 
       <BatchBarcodePrintModal
         open={barcodeModalOpen}
+        batchId={batch.id}
         batchNumber={batch.batchNumber}
         styleCode={barcodeModalStyle}
         styleOptions={styleOptions}
