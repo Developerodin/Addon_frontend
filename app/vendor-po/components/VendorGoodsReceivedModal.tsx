@@ -5,6 +5,7 @@ import { toast } from "react-hot-toast";
 import vendorPurchaseOrderService, {
   VendorPurchaseOrder,
 } from "@/shared/services/vendorPurchaseOrderService";
+import { renameVendorLotInvoice } from "@/shared/services/vendorBoxService";
 import {
   getPoLineItemId,
   productNameForPoLineId,
@@ -41,6 +42,7 @@ export function VendorGoodsReceivedModal({ isOpen, purchaseOrder, onClose, onSav
   const [loadingPo, setLoadingPo] = useState(false);
   const [lots, setLots] = useState<VendorLotDraft[]>([]);
   const [submitting, setSubmitting] = useState(false);
+  const [renamingLotIndex, setRenamingLotIndex] = useState<number | null>(null);
 
   useEffect(() => {
     if (!isOpen || !purchaseOrder?.id) {
@@ -134,6 +136,59 @@ export function VendorGoodsReceivedModal({ isOpen, purchaseOrder, onClose, onSav
       if (prev[index]?.isExisting) return prev;
       return prev.length <= 1 ? prev : prev.filter((_, i) => i !== index);
     });
+  };
+
+  /**
+   * Persist a saved-invoice number rename and rewrite it on generated boxes.
+   * @param lotIndex
+   * @param nextNumber
+   */
+  const renameSavedInvoice = async (lotIndex: number, nextNumber: string) => {
+    if (!po?.vpoNumber) {
+      toast.error("VPO number missing");
+      throw new Error("VPO number missing");
+    }
+    const lot = lots[lotIndex];
+    const from = String(lot?.lotNumber || "").trim();
+    const to = nextNumber.trim();
+    if (!lot?.isExisting || !from) {
+      toast.error("Saved invoice not found");
+      throw new Error("Saved invoice not found");
+    }
+    if (!to) {
+      toast.error("Invoice number required");
+      throw new Error("Invoice number required");
+    }
+    const clash = lots.some(
+      (other, idx) => idx !== lotIndex && String(other.lotNumber || "").trim() === to
+    );
+    if (clash) {
+      toast.error(`Invoice ${to} already exists on this PO`);
+      throw new Error("Duplicate invoice");
+    }
+    setRenamingLotIndex(lotIndex);
+    try {
+      const result = await renameVendorLotInvoice(po.vpoNumber, from, to);
+      setLots((prev) => {
+        const next = [...prev];
+        if (next[lotIndex]) next[lotIndex] = { ...next[lotIndex], lotNumber: to };
+        return next;
+      });
+      if (result.unchanged) {
+        toast.success("Invoice number unchanged");
+      } else {
+        toast.success(
+          result.boxesUpdated > 0
+            ? `Invoice updated. ${result.boxesUpdated} box${result.boxesUpdated === 1 ? "" : "es"} renamed.`
+            : "Invoice number updated"
+        );
+      }
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "Failed to update invoice number");
+      throw err;
+    } finally {
+      setRenamingLotIndex(null);
+    }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -354,6 +409,8 @@ export function VendorGoodsReceivedModal({ isOpen, purchaseOrder, onClose, onSav
                           return n;
                         })
                       }
+                      onRenameSavedInvoice={(nextNumber) => renameSavedInvoice(lotIndex, nextNumber)}
+                      renamingInvoice={renamingLotIndex === lotIndex}
                       onRemove={() => removeLot(lotIndex)}
                       onLineQty={(lineId, value) => setLineQty(lotIndex, lineId, value)}
                       onLineBoxes={(lineId, value) => setLineBoxes(lotIndex, lineId, value)}

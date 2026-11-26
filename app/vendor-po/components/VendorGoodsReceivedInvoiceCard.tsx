@@ -9,6 +9,7 @@ import {
   totalBoxesForDraft,
   visiblePoItemsForDraft,
 } from "./vendorGoodsReceivedModalHelpers";
+import { VendorSavedInvoiceNumberEditor } from "./VendorSavedInvoiceNumberEditor";
 
 const lotInputCls =
   "mt-0.5 w-full px-2 py-1.5 text-xs border border-gray-500 rounded bg-white text-gray-900 shadow-sm focus:outline-none focus:ring-2 focus:ring-purple-500/30 focus:border-purple-600";
@@ -23,6 +24,8 @@ export interface VendorGoodsReceivedInvoiceCardProps {
   packlists: VendorPackListEntry[];
   orderedMap: Record<string, number>;
   onLotNumberChange: (value: string) => void;
+  onRenameSavedInvoice?: (nextNumber: string) => Promise<void> | void;
+  renamingInvoice?: boolean;
   onRemove: () => void;
   onLineQty: (lineId: string, value: number) => void;
   onLineBoxes: (lineId: string, value: number) => void;
@@ -40,6 +43,8 @@ export function VendorGoodsReceivedInvoiceCard({
   packlists,
   orderedMap,
   onLotNumberChange,
+  onRenameSavedInvoice,
+  renamingInvoice = false,
   onRemove,
   onLineQty,
   onLineBoxes,
@@ -105,21 +110,32 @@ export function VendorGoodsReceivedInvoiceCard({
 
       <div className="grid grid-cols-2 gap-3">
         <div>
-          <label className="text-[10px] font-medium text-gray-600">
-            Invoice number {isReadOnly ? "" : "*"}
-          </label>
-          {isReadOnly ? (
-            <div className="mt-0.5 px-2 py-1.5 text-xs text-gray-700 bg-gray-100 border border-gray-200 rounded">
-              {lot.lotNumber || "—"}
-            </div>
-          ) : (
-            <input
-              className={lotInputCls}
-              value={lot.lotNumber}
-              onChange={(e) => onLotNumberChange(e.target.value)}
-              placeholder="e.g. INV-001"
-              aria-label={`Invoice ${lotIndex + 1} number`}
+          {isReadOnly && onRenameSavedInvoice ? (
+            <VendorSavedInvoiceNumberEditor
+              lotIndex={lotIndex}
+              lotNumber={lot.lotNumber}
+              saving={renamingInvoice}
+              onConfirmRename={onRenameSavedInvoice}
             />
+          ) : (
+            <>
+              <label className="text-[10px] font-medium text-gray-600">
+                Invoice number {isReadOnly ? "" : "*"}
+              </label>
+              {isReadOnly ? (
+                <div className="mt-0.5 px-2 py-1.5 text-xs text-gray-700 bg-gray-100 border border-gray-200 rounded">
+                  {lot.lotNumber || "—"}
+                </div>
+              ) : (
+                <input
+                  className={lotInputCls}
+                  value={lot.lotNumber}
+                  onChange={(e) => onLotNumberChange(e.target.value)}
+                  placeholder="e.g. INV-001"
+                  aria-label={`Invoice ${lotIndex + 1} number`}
+                />
+              )}
+            </>
           )}
         </div>
         <div>

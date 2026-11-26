@@ -177,6 +177,33 @@ export async function resyncVendorLotBoxes(
   });
 }
 
+export interface VendorRenameLotInvoiceResponse {
+  fromLotNumber: string;
+  toLotNumber: string;
+  unchanged: boolean;
+  boxesUpdated: number;
+  flowsUpdated: number;
+  grnsUpdated: number;
+  stnUpdated: number;
+}
+
+/**
+ * Rename a saved goods-received invoice number and rewrite it on boxes that carry that lot.
+ * @param vpoNumber
+ * @param fromLotNumber
+ * @param toLotNumber
+ */
+export async function renameVendorLotInvoice(
+  vpoNumber: string,
+  fromLotNumber: string,
+  toLotNumber: string
+): Promise<VendorRenameLotInvoiceResponse> {
+  return requestJson<VendorRenameLotInvoiceResponse>(`${baseUrl}/rename-lot-invoice`, {
+    method: "POST",
+    body: JSON.stringify({ vpoNumber, fromLotNumber, toLotNumber }),
+  });
+}
+
 export interface ScanAcceptResponse {
   box: VendorBox;
   flow: Record<string, unknown> | null;
@@ -223,6 +250,7 @@ const vendorBoxService = {
   list: listVendorBoxes,
   bulkCreate: bulkCreateVendorBoxes,
   resyncLot: resyncVendorLotBoxes,
+  renameLotInvoice: renameVendorLotInvoice,
   update: updateVendorBox,
   lookupForSecondaryChecking: lookupVendorBoxForSecondaryChecking,
   scanAccept: scanAcceptVendorBox,
