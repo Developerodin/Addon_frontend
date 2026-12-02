@@ -36,6 +36,21 @@ function catalogProductImageUrl(product: { image?: unknown } | null | undefined)
   return typeof image === "string" && image.trim() ? image.trim() : "";
 }
 
+/**
+ * GET /whms/inward-receive/:id populates vendor flow and PO refs.
+ * Rendering those objects as React children crashes the drawer; only the id string is safe.
+ * @param value - Raw ref from the inward row (id string or populated document)
+ */
+function populatedRefId(value: unknown): string {
+  if (typeof value === "string") return value.trim();
+  if (value && typeof value === "object") {
+    const record = value as { id?: unknown; _id?: unknown };
+    const id = record.id ?? record._id;
+    if (typeof id === "string") return id.trim();
+  }
+  return "";
+}
+
 export interface WhmsInwardReceivedDetailDrawerProps {
   detailId: string | null;
   detailRow: WhmsInwardReceiveRow | null;
@@ -130,6 +145,8 @@ export default function WhmsInwardReceivedDetailDrawer({
 
   const onHold = Boolean(detailRow && isOnHoldStatus(String(detailRow.status)));
   const busy = detailRow ? savingId === detailRow.id : false;
+  const vendorFlowId = detailRow ? populatedRefId(detailRow.vendorProductionFlowId) : "";
+  const vendorPoId = detailRow ? populatedRefId(detailRow.vendorPurchaseOrderId) : "";
   const productImageUrl = inventoryProductImageUrl(imageRow) || catalogImageUrl;
   const productName = imageRow?.product?.name ?? catalogProductName ?? detailRow?.articleNumber ?? "—";
 
@@ -188,11 +205,11 @@ export default function WhmsInwardReceivedDetailDrawer({
                 <dt className="text-gray-500 font-medium">Article</dt>
                 <dd className="font-semibold">{detailRow.articleNumber}</dd>
               </div>
-              {detailRow.vendorProductionFlowId ? (
+              {vendorFlowId ? (
                 <div className="grid grid-cols-[100px_1fr] gap-1">
                   <dt className="text-gray-500 font-medium">Vendor flow</dt>
                   <dd className="space-y-1">
-                    <span className="font-mono text-[10px] break-all block">{detailRow.vendorProductionFlowId}</span>
+                    <span className="font-mono text-[10px] break-all block">{vendorFlowId}</span>
                     <Link
                       href="/vendor-po/dispatch"
                       className="text-sky-700 font-bold underline text-[10px] inline-block"
@@ -202,13 +219,13 @@ export default function WhmsInwardReceivedDetailDrawer({
                   </dd>
                 </div>
               ) : null}
-              {detailRow.vendorPurchaseOrderId ? (
+              {vendorPoId ? (
                 <div className="grid grid-cols-[100px_1fr] gap-1">
                   <dt className="text-gray-500 font-medium">VPO id</dt>
                   <dd className="space-y-1">
-                    <span className="font-mono text-[10px] break-all block">{detailRow.vendorPurchaseOrderId}</span>
+                    <span className="font-mono text-[10px] break-all block">{vendorPoId}</span>
                     <Link
-                      href={`/vendor-po/purchase-management/purchase/edit/${encodeURIComponent(detailRow.vendorPurchaseOrderId)}`}
+                      href={`/vendor-po/purchase-management/purchase/edit/${encodeURIComponent(vendorPoId)}`}
                       className="text-sky-700 font-bold underline text-[10px] inline-block"
                     >
                       Open purchase edit

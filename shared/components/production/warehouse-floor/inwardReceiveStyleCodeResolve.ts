@@ -3,12 +3,44 @@ import type { WhmsInwardReceiveRow } from "@/shared/services/whmsService";
 
 const MONGO_OBJECT_ID_RE = /^[a-f0-9]{24}$/i;
 
-/** StyleCode ObjectId → master code, plus brand fallback per factory article when DB stores brand-only rows. */
+/** StyleCode ObjectId → master code, plus latest catalog style per brand on each factory article. */
 export type InwardReceiveStyleCodeMaps = {
   idToMaster: Record<string, string>;
-  /** factoryCode → normalized brand key → master styleCode */
+  /** factoryCode → normalized brand key → latest master styleCode for that brand */
   brandFallbackByArticle: Record<string, Record<string, string>>;
 };
+
+type CatalogStyleEntry = {
+  styleCode?: string;
+  brand?: string;
+  createdAt?: string | Date | null;
+};
+
+/**
+ * Newest catalog style per brand.
+ * `createdAt` wins; when it is missing, the last linked code for that brand is used.
+ * Same rule as backend `latestStyleCodeForBrand`.
+ * @param styleCodes - Product.styleCodes from GET /products/by-code
+ */
+function latestStyleCodeByBrand(styleCodes: CatalogStyleEntry[]): Record<string, string> {
+  const best: Record<string, { code: string; at: number; index: number }> = {};
+  styleCodes.forEach((sc, index) => {
+    const code = typeof sc.styleCode === "string" ? sc.styleCode.trim() : "";
+    const key = brandKey(typeof sc.brand === "string" ? sc.brand : "");
+    if (!key || !code) return;
+    const created = sc.createdAt != null ? new Date(sc.createdAt).getTime() : Number.NaN;
+    const at = Number.isFinite(created) ? created : Number.NEGATIVE_INFINITY;
+    const prev = best[key];
+    if (!prev || at > prev.at || (at === prev.at && index > prev.index)) {
+      best[key] = { code, at, index };
+    }
+  });
+  const out: Record<string, string> = {};
+  for (const [key, pick] of Object.entries(best)) {
+    out[key] = pick.code;
+  }
+  return out;
+}
 
 /**
  * Normalizes brand for lookup (matches backend brandKey).
@@ -43,7 +75,7 @@ function pickVendorCodeFromOrderData(orderData: Record<string, unknown> | undefi
 const EMPTY_MAPS: InwardReceiveStyleCodeMaps = { idToMaster: {}, brandFallbackByArticle: {} };
 
 /**
- * Builds StyleCode document id → master `styleCode` string for the current inward-receive page.
+ * Builds StyleCode document id → master `styleCode`, and the latest catalog style per brand for each article.
  * Uses GET /products/by-code per distinct article (factory) code, then GET /products/style-codes-by-vendor-code for remaining ids.
  */
 export async function resolveInwardReceiveStyleCodeMaps(rows: WhmsInwardReceiveRow[]): Promise<InwardReceiveStyleCodeMaps> {
@@ -72,15 +104,12 @@ export async function resolveInwardReceiveStyleCodeMaps(rows: WhmsInwardReceiveR
   await Promise.all(
     articles.map(async (factoryCode) => {
       const product = await getProductByCode(factoryCode);
-      const byBrand: Record<string, string> = {};
       for (const sc of product?.styleCodes ?? []) {
         const id = String(sc.id ?? (sc as { _id?: string })._id ?? "").trim();
         const code = typeof sc.styleCode === "string" ? sc.styleCode.trim() : "";
         if (id && code) idToMaster[id] = code;
-        const brand = typeof sc.brand === "string" ? sc.brand.trim() : "";
-        const key = brandKey(brand);
-        if (key && code && !byBrand[key]) byBrand[key] = code;
       }
+      const byBrand = latestStyleCodeByBrand(product?.styleCodes ?? []);
       if (Object.keys(byBrand).length > 0) {
         brandFallbackByArticle[factoryCode] = byBrand;
       }
@@ -123,7 +152,8 @@ export async function resolveInwardReceiveStyleCodeMasterMap(rows: WhmsInwardRec
 }
 
 /**
- * Resolves brand-only inward rows from product catalog (production floor drops styleCode on transfer).
+ * Latest catalog style for this row's brand on its article (factory code).
+ * Used for display and accept even when the inward row still stores an older code.
  */
 function inwardReceiveBrandFallbackStyleCode(row: WhmsInwardReceiveRow, maps: InwardReceiveStyleCodeMaps): string {
   const article = row.articleNumber?.trim();
@@ -135,6 +165,7 @@ function inwardReceiveBrandFallbackStyleCode(row: WhmsInwardReceiveRow, maps: In
 
 /**
  * Human-readable style code for tables and drawers.
+ * Prefers the latest catalog style for the row's brand over the code stored on the inward row.
  */
 export function inwardReceiveDisplayStyleCode(
   row: WhmsInwardReceiveRow,
@@ -143,18 +174,19 @@ export function inwardReceiveDisplayStyleCode(
   const idToMaster = "idToMaster" in maps ? maps.idToMaster : maps;
   const brandMaps = "brandFallbackByArticle" in maps ? maps : EMPTY_MAPS;
 
+  const latest = inwardReceiveBrandFallbackStyleCode(row, brandMaps);
+  if (latest) return latest;
+
   const raw = row.styleCode?.trim() ?? "";
-  if (!raw) {
-    const fallback = inwardReceiveBrandFallbackStyleCode(row, brandMaps);
-    return fallback || "—";
-  }
+  if (!raw) return "—";
   if (!isMongoObjectIdString(raw)) return raw;
-  const resolved = idToMaster[raw] ?? inwardReceiveBrandFallbackStyleCode(row, brandMaps);
+  const resolved = idToMaster[raw];
   return resolved || "—";
 }
 
 /**
  * Value to send as `styleCode` on PATCH /whms/inward-receive/:id when accepting (API validates the master code string).
+ * Same latest catalog style the Style column shows, so accept does not post inventory to an older code.
  */
 export function inwardReceivePatchStyleCode(
   row: WhmsInwardReceiveRow,
@@ -163,14 +195,14 @@ export function inwardReceivePatchStyleCode(
   const idToMaster = "idToMaster" in maps ? maps.idToMaster : maps;
   const brandMaps = "brandFallbackByArticle" in maps ? maps : EMPTY_MAPS;
 
+  const latest = inwardReceiveBrandFallbackStyleCode(row, brandMaps);
+  if (latest) return latest;
+
   const raw = row.styleCode?.trim();
-  if (!raw) {
-    const fallback = inwardReceiveBrandFallbackStyleCode(row, brandMaps);
-    return fallback || undefined;
-  }
+  if (!raw) return undefined;
   if (!isMongoObjectIdString(raw)) return raw;
   const master = idToMaster[raw];
-  return master?.trim() || inwardReceiveBrandFallbackStyleCode(row, brandMaps) || undefined;
+  return master?.trim() || undefined;
 }
 
 /**

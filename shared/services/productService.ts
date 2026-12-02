@@ -245,7 +245,7 @@ export interface ProductByCode {
   _id?: string;
   name?: string;
   factoryCode?: string;
-  styleCodes?: Array<{ id?: string; styleCode?: string; brand?: string }>;
+  styleCodes?: Array<{ id?: string; styleCode?: string; brand?: string; createdAt?: string }>;
   category?: { name?: string };
   image?: string;
   processes?: unknown[];
