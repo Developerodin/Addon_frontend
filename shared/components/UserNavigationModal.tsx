@@ -190,6 +190,7 @@ const UserNavigationModal: React.FC<UserNavigationModalProps> = ({
                   handleSelectAll('Reports', [
                     'Production order summary',
                     'Daily production summary',
+                    'Vendor daily production summary',
                     'Advanced Planning',
                     'Needle Wise Planning',
                     'Backlog report',
@@ -205,6 +206,7 @@ const UserNavigationModal: React.FC<UserNavigationModalProps> = ({
               {[
                 { key: 'Production order summary', label: 'Production order summary' },
                 { key: 'Daily production summary', label: 'Daily production summary' },
+                { key: 'Vendor daily production summary', label: 'Vendor daily production summary' },
                 { key: 'Advanced Planning', label: 'Advanced Planning' },
                 { key: 'Needle Wise Planning', label: 'Needle Wise Planning' },
                 { key: 'Backlog report', label: 'Backlog report' },

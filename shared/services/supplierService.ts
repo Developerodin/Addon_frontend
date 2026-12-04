@@ -26,6 +26,8 @@ export interface SupplierYarnDetail {
   /** Pantone name for the color (e.g. "BLUE") */
   pantoneName?: string;
   shadeNumber?: string;
+  /** Orderability of this shade. Omitted on older records means active. */
+  shadeStatus?: 'active' | 'inactive';
   tearweight?: string;
 }
 

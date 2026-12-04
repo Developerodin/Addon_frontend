@@ -16,6 +16,7 @@ export interface NavigationPermissions {
     'Core Report': boolean;
     'Backlog report': boolean;
     'Daily production summary': boolean;
+    'Vendor daily production summary': boolean;
     'Advanced Planning': boolean;
     'Needle Wise Planning': boolean;
   };

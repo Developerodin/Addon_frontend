@@ -15,6 +15,8 @@ export interface DailyProductionSummaryTableProps {
   report: DailyProductionSummaryResponse;
   /** Period label such as "August 2026", used for the table caption. */
   periodLabel: string;
+  /** Screen-reader caption. Defaults to the factory daily production summary. */
+  caption?: string;
 }
 
 const HEAD_CELL =
@@ -31,15 +33,16 @@ const BODY_CELL = "px-1.5 py-1.5 text-right text-[11px] tabular-nums border bord
 export default function DailyProductionSummaryTable({
   report,
   periodLabel,
+  caption,
 }: DailyProductionSummaryTableProps) {
   const { dates, rows, columnTotals, grandTotal, todayKey } = report;
+  const captionText =
+    caption ||
+    `Daily production summary for ${periodLabel}: quantity produced per floor for each calendar date, in India Standard Time.`;
 
   return (
     <table className="w-max min-w-full border-collapse border border-gray-300 [border-spacing:0]">
-      <caption className="sr-only">
-        Daily production summary for {periodLabel}: quantity produced per floor for each
-        calendar date, in India Standard Time.
-      </caption>
+      <caption className="sr-only">{captionText}</caption>
       <thead>
         <tr className="bg-gray-50/80">
           <th

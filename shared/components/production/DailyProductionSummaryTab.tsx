@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { toast } from "react-hot-toast";
 import {
   productionService,
@@ -15,6 +15,24 @@ export interface DailyProductionSummaryTabProps {
   refreshNonce?: number;
   /** Reports in-flight state so the page header Refresh spinner can follow. */
   onLoadingChange?: (loading: boolean) => void;
+  /** Report loader. Defaults to the factory daily production summary. */
+  loadReport?: (filters: {
+    year: number;
+    month: number;
+    includeExtraRows: boolean;
+  }) => Promise<{ success: boolean; data?: DailyProductionSummaryResponse; error?: { message?: string } }>;
+  /** CSV filename prefix. */
+  csvFilePrefix?: string;
+  /** Screen-reader caption passed to the table. */
+  tableCaption?: string;
+  /** Formula panel. Defaults to the factory report explanation. */
+  formula?: ReactNode;
+  /** Accessible name for the formula button. */
+  formulaAriaLabel?: string;
+  /** Accessible name for the CSV download. */
+  downloadAriaLabel?: string;
+  /** Toast shown when the report request fails. */
+  loadErrorMessage?: string;
 }
 
 const MONTH_LABELS = [
@@ -63,6 +81,13 @@ function yearOptions(currentYear: number): number[] {
 export default function DailyProductionSummaryTab({
   refreshNonce = 0,
   onLoadingChange,
+  loadReport,
+  csvFilePrefix = "daily-production-summary",
+  tableCaption,
+  formula,
+  formulaAriaLabel = "How daily production quantity is calculated",
+  downloadAriaLabel = "Download daily production summary as CSV",
+  loadErrorMessage = "Failed to load daily production summary",
 }: DailyProductionSummaryTabProps) {
   const istNow = useMemo(() => getIstYearMonth(), []);
   const [year, setYear] = useState(istNow.year);
@@ -79,23 +104,25 @@ export default function DailyProductionSummaryTab({
     setLoading(true);
     onLoadingChange?.(true);
     try {
-      const response = await productionService.getDailyProductionSummary({
-        year,
-        month,
-        includeExtraRows,
-      });
+      const response = loadReport
+        ? await loadReport({ year, month, includeExtraRows })
+        : await productionService.getDailyProductionSummary({
+            year,
+            month,
+            includeExtraRows,
+          });
       // A newer period was selected while this request was in flight; drop the stale payload.
       if (requestId !== requestIdRef.current) return;
       if (response.success && response.data) {
         setReport(response.data);
       } else {
-        toast.error(response.error?.message || "Failed to load daily production summary");
+        toast.error(response.error?.message || loadErrorMessage);
         setReport(null);
       }
     } catch (err: unknown) {
       if (requestId !== requestIdRef.current) return;
       const message =
-        err instanceof Error ? err.message : "Failed to load daily production summary";
+        err instanceof Error ? err.message : loadErrorMessage;
       toast.error(message);
       setReport(null);
     } finally {
@@ -104,7 +131,7 @@ export default function DailyProductionSummaryTab({
         onLoadingChange?.(false);
       }
     }
-  }, [year, month, includeExtraRows, onLoadingChange]);
+  }, [year, month, includeExtraRows, onLoadingChange, loadReport, loadErrorMessage]);
 
   useEffect(() => {
     void load();
@@ -190,7 +217,7 @@ export default function DailyProductionSummaryTab({
         <button
           type="button"
           className="p-1 rounded text-gray-400 hover:text-purple-600 hover:bg-purple-50 focus:outline-none focus:ring-2 focus:ring-purple-500"
-          aria-label="How daily production quantity is calculated"
+          aria-label={formulaAriaLabel}
           aria-expanded={showFormula}
           title="How this report is calculated"
           onClick={() => setShowFormula((open) => !open)}
@@ -201,34 +228,38 @@ export default function DailyProductionSummaryTab({
         <DownloadExcelButton
           onClick={() => {
             if (!report) return;
-            downloadDailyProductionSummaryCsv(report);
+            downloadDailyProductionSummaryCsv(report, csvFilePrefix);
           }}
           disabled={pending || rows.length === 0}
-          ariaLabel="Download daily production summary as CSV"
+          ariaLabel={downloadAriaLabel}
         />
       </div>
 
       {showFormula && (
         <div className="mx-[10px] mb-2 rounded border border-purple-100 bg-purple-50/60 px-3 py-2 text-[11px] text-gray-700 space-y-1">
-          <p>
-            All days are IST calendar days (00:00–23:59, Asia/Kolkata). Future days are blank.
-          </p>
-          <p>
-            <strong>Knitting, Rosso, Washing, Boarding, Silicon, Branding</strong> = qty transferred
-            off that floor that day. If a knitting machine holds 3,000 and moves 1,000 to the next
-            floor, that day&apos;s knitting production is 1,000; all machines are summed.{" "}
-            <strong>Ready For Dispatch</strong> = qty transferred off the Dispatch floor.
-          </p>
-          <p>
-            <strong>Checking, Secondary Checking, Final Checking</strong> = M1 (good quality) booked
-            on that floor that day. Each one&apos;s <strong>M2 / M3 / M4</strong> rows are the defect
-            qty booked on the same floor that day, so the floor row plus its M2, M3 and M4 rows add
-            up to everything inspected there that day.
-          </p>
-          <p>
-            <strong>Knitting M4</strong> = M4 booked on Knitting that day. Repair sends back to an
-            earlier floor are excluded, since they are not forward production.
-          </p>
+          {formula ?? (
+            <>
+              <p>
+                All days are IST calendar days (00:00–23:59, Asia/Kolkata). Future days are blank.
+              </p>
+              <p>
+                <strong>Knitting, Rosso, Washing, Boarding, Silicon, Branding</strong> = qty transferred
+                off that floor that day. If a knitting machine holds 3,000 and moves 1,000 to the next
+                floor, that day&apos;s knitting production is 1,000; all machines are summed.{" "}
+                <strong>Ready For Dispatch</strong> = qty transferred off the Dispatch floor.
+              </p>
+              <p>
+                <strong>Checking, Secondary Checking, Final Checking</strong> = M1 (good quality) booked
+                on that floor that day. Each one&apos;s <strong>M2 / M3 / M4</strong> rows are the defect
+                qty booked on the same floor that day, so the floor row plus its M2, M3 and M4 rows add
+                up to everything inspected there that day.
+              </p>
+              <p>
+                <strong>Knitting M4</strong> = M4 booked on Knitting that day. Repair sends back to an
+                earlier floor are excluded, since they are not forward production.
+              </p>
+            </>
+          )}
         </div>
       )}
 
@@ -281,7 +312,15 @@ export default function DailyProductionSummaryTab({
           )}
           <div className={`overflow-x-auto ${pending ? "opacity-40" : ""}`}>
             {report && (
-              <DailyProductionSummaryTable report={report} periodLabel={appliedLabel} />
+              <DailyProductionSummaryTable
+                report={report}
+                periodLabel={appliedLabel}
+                caption={
+                  tableCaption
+                    ? `${tableCaption} for ${appliedLabel}: quantity produced per floor for each calendar date, in India Standard Time.`
+                    : undefined
+                }
+              />
             )}
           </div>
           <p className="px-[10px] py-2 text-[11px] text-gray-500">

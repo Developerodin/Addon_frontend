@@ -11,6 +11,7 @@ import supplierService, {
 import yarnCatalogService, { YarnCatalog } from '@/shared/services/yarnCatalogService';
 import yarnColorService, { YarnColor } from '@/shared/services/yarnColorService';
 import ColorPickerDrawer from '@/shared/components/ColorPickerDrawer';
+import ShadeStatusSelect, { ShadeStatus } from '../components/ShadeStatusSelect';
 
 interface YarnDetailForm {
   yarnCatalogId: string;
@@ -19,6 +20,7 @@ interface YarnDetailForm {
   yarnsubtype: string;
   color: string;
   shadeNumber: string;
+  shadeStatus: ShadeStatus;
   tearweight: string;
 }
 
@@ -46,6 +48,7 @@ const defaultYarnDetail: YarnDetailForm = {
   yarnsubtype: '',
   color: '',
   shadeNumber: '',
+  shadeStatus: 'active',
   tearweight: '',
 };
 
@@ -414,6 +417,7 @@ const AddBrandPage = () => {
               if (detail.shadeNumber.trim()) {
                 normalizedDetail.shadeNumber = detail.shadeNumber.trim();
               }
+              normalizedDetail.shadeStatus = detail.shadeStatus === 'inactive' ? 'inactive' : 'active';
               if (detail.tearweight.trim()) {
                 normalizedDetail.tearweight = detail.tearweight.trim();
               }
@@ -805,13 +809,21 @@ const AddBrandPage = () => {
                               </div>
                             </div>
                             <div>
-                              <label className="form-label">Shade Number</label>
+                              <label className="form-label" htmlFor={`add-shade-number-${index}`}>Shade Number</label>
                               <input
+                                id={`add-shade-number-${index}`}
                                 type="text"
                                 value={detail.shadeNumber}
                                 onChange={(e) => handleYarnDetailChange(index, 'shadeNumber', e.target.value)}
                                 className="form-control"
                                 placeholder="Enter shade number"
+                                aria-label={`Shade number ${index + 1}`}
+                              />
+                              <ShadeStatusSelect
+                                id={`add-shade-status-${index}`}
+                                value={detail.shadeStatus}
+                                shadeLabel={detail.shadeNumber || detail.yarnName || `row ${index + 1}`}
+                                onChange={(shadeStatus) => handleYarnDetailChange(index, 'shadeStatus', shadeStatus)}
                               />
                             </div>
                             <div>

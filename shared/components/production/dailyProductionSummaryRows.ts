@@ -30,7 +30,7 @@ export function isM1Row(row: DailyProductionSummaryRow): boolean {
  * @param row Report row
  */
 export function isNestedDefectRow(row: DailyProductionSummaryRow): boolean {
-  return isDefectRow(row) && /^M[234]$/.test(row.label);
+  return isDefectRow(row) && /^(M[234]|VM4)$/.test(row.label);
 }
 
 /**

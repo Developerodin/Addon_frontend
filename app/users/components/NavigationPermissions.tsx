@@ -31,6 +31,7 @@ const NavigationPermissions: React.FC<NavigationPermissionsProps> = ({ navigatio
   const reportSections = [
     { key: 'Production order summary', label: 'Production order summary' },
     { key: 'Daily production summary', label: 'Daily production summary' },
+    { key: 'Vendor daily production summary', label: 'Vendor daily production summary' },
     { key: 'Advanced Planning', label: 'Advanced Planning' },
     { key: 'Needle Wise Planning', label: 'Needle Wise Planning' },
     { key: 'Backlog report', label: 'Backlog report' },

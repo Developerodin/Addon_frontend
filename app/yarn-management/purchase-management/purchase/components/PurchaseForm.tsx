@@ -11,6 +11,13 @@ import {
   parseYarnItemsExcelFile,
   type ParsedYarnRow,
 } from "../utils/purchaseYarnExcel";
+import {
+  inactiveShadeOrderMessage,
+  inactiveYarnOnlyMessage,
+  isInactiveShadeLine,
+  isSupplierShadeActive,
+  type ShadeLineRef,
+} from "../utils/shadeActive";
 
 export type PurchaseOrderStatus =
   | 'draft'
@@ -88,6 +95,8 @@ interface SupplierYarnOption {
   displayName: string;
   searchableText: string;
   shadeCode?: string;
+  /** False when this supplier shade is inactive and must not be newly picked. */
+  shadeActive: boolean;
   yarnTypeName?: string;
   yarnSubtypeName?: string;
   supplierDetail: SupplierYarnDetail;
@@ -136,6 +145,15 @@ const PurchaseForm: React.FC<PurchaseFormProps> = ({
   const [yarnSubtypeMap, setYarnSubtypeMap] = useState<Record<string, { id: string; name: string; countSizes: string[] }[]>>({});
   const [isLoadingOptions, setIsLoadingOptions] = useState(true);
   const supplierYarnDetailsRef = useRef<SupplierYarnDetail[]>([]);
+  /** Lines as first rendered, so a shade deactivated after the PO was saved can still be kept. */
+  const savedShadeLinesRef = useRef<ShadeLineRef[]>(
+    (initialData.items || []).map((item) => ({
+      id: item.id,
+      yarnName: item.yarnName,
+      yarnId: item.yarnId,
+      shadeCode: item.shadeCode,
+    })),
+  );
   const isTypingRef = useRef<Record<string, boolean>>({});
   /** Full yarn table while no supplier is selected; restored when supplier field is cleared. */
   const itemsSnapshotWithoutSupplierRef = useRef<YarnPurchaseItem[]>(
@@ -469,6 +487,7 @@ const PurchaseForm: React.FC<PurchaseFormProps> = ({
         displayName,
         searchableText,
         shadeCode: shadeCode || undefined,
+        shadeActive: isSupplierShadeActive(detail),
         yarnTypeName: typeName || undefined,
         yarnSubtypeName: subtypeName || undefined,
         supplierDetail: detail,
@@ -573,7 +592,7 @@ const PurchaseForm: React.FC<PurchaseFormProps> = ({
       return [];
     }
 
-    const options = buildSupplierYarnOptions();
+    const options = buildSupplierYarnOptions().filter((option) => option.shadeActive);
     if (options.length === 0) {
       return [];
     }
@@ -1221,7 +1240,7 @@ const PurchaseForm: React.FC<PurchaseFormProps> = ({
 
   const addItemsFromParsedRows = useCallback(
     async (rows: ParsedYarnRow[]) => {
-      const options = buildSupplierYarnOptions();
+      const options = buildSupplierYarnOptions().filter((option) => option.shadeActive);
       const newItems: YarnPurchaseItem[] = [];
       const normalizeText = (value: string) =>
         value.trim().toLowerCase().replace(/\s+/g, " ");
@@ -1465,6 +1484,13 @@ const PurchaseForm: React.FC<PurchaseFormProps> = ({
   }, []);
 
   const selectYarnSuggestion = useCallback(async (itemId: string, option: SupplierYarnOption) => {
+    if (!option.shadeActive) {
+      toast.error(
+        `Shade "${option.shadeCode || "(blank)"}" is inactive and cannot be ordered`,
+      );
+      return;
+    }
+
     const { supplierDetail, displayName } = option;
 
     console.log("[PurchaseForm] selectYarnSuggestion", {
@@ -1584,8 +1610,11 @@ const PurchaseForm: React.FC<PurchaseFormProps> = ({
         if (!row.yarnName?.trim() && !String(row.yarnId || "").trim()) {
           continue;
         }
+        if (isInactiveShadeLine(row, yarnSnapshot)) {
+          continue;
+        }
         const match = resolveSupplierYarnOptionForItem(row, yarnSnapshot);
-        if (match) {
+        if (match?.shadeActive) {
           await selectYarnSuggestion(row.id, match);
           if (generation !== supplierBindGenerationRef.current) {
             return;
@@ -1639,9 +1668,14 @@ const PurchaseForm: React.FC<PurchaseFormProps> = ({
       }));
 
       if (nameUnchanged) {
-        if (prevItem && !prevItem.selectedYarnDetail && value.trim()) {
+        if (
+          prevItem &&
+          !prevItem.selectedYarnDetail &&
+          value.trim() &&
+          !isInactiveShadeLine(prevItem, supplierYarnDetailsRef.current)
+        ) {
           const match = resolveSupplierYarnOptionForItem(prevItem);
-          if (match) {
+          if (match?.shadeActive) {
             void selectYarnSuggestion(itemId, match);
           }
         }
@@ -1701,6 +1735,7 @@ const PurchaseForm: React.FC<PurchaseFormProps> = ({
       if (!item) return;
       if (item.selectedYarnDetail) return;
       if (!item.yarnName && !item.yarnId) return;
+      if (isInactiveShadeLine(item, supplierYarnDetailsRef.current)) return;
 
       // Skip if user is currently typing in this input
       if (isTypingRef.current[item.id]) {
@@ -1729,7 +1764,7 @@ const PurchaseForm: React.FC<PurchaseFormProps> = ({
         });
         // Only select the suggestion if we don't already have a selectedYarnDetail
         // This prevents re-triggering for items that are already properly configured
-        if (!item.selectedYarnDetail) {
+        if (!item.selectedYarnDetail && match.shadeActive) {
           selectYarnSuggestion(item.id, match);
         }
       }
@@ -1812,7 +1847,11 @@ const PurchaseForm: React.FC<PurchaseFormProps> = ({
 
           const winner = byCatalogId ?? byNameExact ?? byNameFuzzy;
 
-          if (winner && yarnCatalogHydrateRunIdRef.current === runId) {
+          if (
+            winner?.shadeActive &&
+            !isInactiveShadeLine(item, supplierYarnDetailsRef.current) &&
+            yarnCatalogHydrateRunIdRef.current === runId
+          ) {
             await selectYarnSuggestion(item.id, winner);
           }
         } catch (err) {
@@ -1968,6 +2007,14 @@ const PurchaseForm: React.FC<PurchaseFormProps> = ({
         ? !isYarnInSupplierData(item.yarnName || "")
         : item.notInSupplierData === true;
 
+      const inactiveShadeMessage =
+        inactiveShadeOrderMessage(item, supplierYarnDetails, savedShadeLinesRef.current) ||
+        inactiveYarnOnlyMessage(item, supplierYarnDetails, savedShadeLinesRef.current);
+      if (inactiveShadeMessage) {
+        toast.error(`Item ${i + 1}: ${inactiveShadeMessage}`);
+        return;
+      }
+
       if (isUnmatchedItem) {
         console.warn(
           `[PurchaseForm] Validation failed: yarn not matched for item ${i + 1}`,
@@ -2048,6 +2095,16 @@ const PurchaseForm: React.FC<PurchaseFormProps> = ({
   const handleSaveDraft = async () => {
     if (!onSaveDraft) {
       return;
+    }
+
+    for (let i = 0; i < formData.items.length; i++) {
+      const inactiveShadeMessage =
+        inactiveShadeOrderMessage(formData.items[i], supplierYarnDetails, savedShadeLinesRef.current) ||
+        inactiveYarnOnlyMessage(formData.items[i], supplierYarnDetails, savedShadeLinesRef.current);
+      if (inactiveShadeMessage) {
+        toast.error(`Item ${i + 1}: ${inactiveShadeMessage}`);
+        return;
+      }
     }
 
     const totals = calculateTotals();
@@ -2402,7 +2459,7 @@ const PurchaseForm: React.FC<PurchaseFormProps> = ({
                                 } else if (selectedSupplier && supplierYarnDetails.length > 0) {
                                   // If input is empty but supplier is selected, show all suggestions on focus
                                   // This helps user discover available yarns
-                                  const allOptions = buildSupplierYarnOptions();
+                                  const allOptions = buildSupplierYarnOptions().filter((option) => option.shadeActive);
                                   if (allOptions.length > 0) {
                                     setAutocompleteStates(prev => ({
                                       ...prev,
@@ -2495,15 +2552,59 @@ const PurchaseForm: React.FC<PurchaseFormProps> = ({
                           </select>
                         </td>
 
-                        {/* Shade Code */}
+                        {/* Shade Code — suggestions only include active shades; a saved inactive shade stays visible */}
                         <td className="border border-gray-300 px-2 py-1.5">
-                          <input
-                            type="text"
-                            value={item.shadeCode}
-                            onChange={(e) => updateItem(item.id, { shadeCode: e.target.value })}
-                            className="w-full px-1.5 py-1 text-xs border border-gray-200 rounded focus:outline-none focus:ring-0 focus:border-purple-300"
-                            placeholder="Shade code"
-                          />
+                          {(() => {
+                            const savedInactive = isInactiveShadeLine(item, supplierYarnDetails)
+                              && !inactiveShadeOrderMessage(item, supplierYarnDetails, savedShadeLinesRef.current);
+                            const blockedMessage = inactiveShadeOrderMessage(
+                              item,
+                              supplierYarnDetails,
+                              savedShadeLinesRef.current,
+                            );
+                            const shadeInputId = `po-shade-${item.id}`;
+                            return (
+                              <>
+                                <label className="sr-only" htmlFor={shadeInputId}>
+                                  Shade code for {item.yarnName || "yarn line"}
+                                </label>
+                                <input
+                                  id={shadeInputId}
+                                  type="text"
+                                  value={item.shadeCode}
+                                  aria-label={`Shade code for ${item.yarnName || "yarn line"}`}
+                                  aria-invalid={blockedMessage ? true : undefined}
+                                  aria-describedby={savedInactive || blockedMessage ? `${shadeInputId}-status` : undefined}
+                                  onChange={(e) => updateItem(item.id, { shadeCode: e.target.value })}
+                                  onBlur={(event) => {
+                                    const shadeCode = event.currentTarget.value;
+                                    const message = inactiveShadeOrderMessage(
+                                      { ...item, shadeCode },
+                                      supplierYarnDetails,
+                                      savedShadeLinesRef.current,
+                                    );
+                                    if (!message) return;
+                                    const saved = savedShadeLinesRef.current.find((line) => line.id === item.id);
+                                    toast.error(message);
+                                    updateItem(item.id, { shadeCode: saved?.shadeCode || "" });
+                                  }}
+                                  className={`w-full px-1.5 py-1 text-xs border rounded focus:outline-none focus:ring-0 ${
+                                    savedInactive || blockedMessage
+                                      ? "border-amber-400 bg-amber-50 text-amber-950 focus:border-amber-500"
+                                      : "border-gray-200 focus:border-purple-300"
+                                  }`}
+                                  placeholder="Shade code"
+                                />
+                                {(savedInactive || blockedMessage) && (
+                                  <p id={`${shadeInputId}-status`} className="mt-1 text-[10px] font-medium text-amber-800" role="status">
+                                    {savedInactive
+                                      ? "Inactive — already on this order. Choose an active shade to change it."
+                                      : "Inactive shade. It cannot be ordered."}
+                                  </p>
+                                )}
+                              </>
+                            );
+                          })()}
                         </td>
 
                         {/* Rate - decimal allowed */}

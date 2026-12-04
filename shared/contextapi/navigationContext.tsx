@@ -16,6 +16,7 @@ export type ReportsNavPermissions = {
   'Core Report': boolean;
   'Backlog report': boolean;
   'Daily production summary': boolean;
+  'Vendor daily production summary': boolean;
   'Advanced Planning': boolean;
   'Needle Wise Planning': boolean;
 };
@@ -243,6 +244,7 @@ export const EMPTY_REPORTS_NAV_DEFAULTS: ReportsNavPermissions = {
   'Core Report': false,
   'Backlog report': false,
   'Daily production summary': false,
+  'Vendor daily production summary': false,
   'Advanced Planning': false,
   'Needle Wise Planning': false,
 };
@@ -254,6 +256,7 @@ export const ALL_REPORTS_NAV_DEFAULTS: ReportsNavPermissions = {
   'Core Report': true,
   'Backlog report': true,
   'Daily production summary': true,
+  'Vendor daily production summary': true,
   'Advanced Planning': true,
   'Needle Wise Planning': true,
 };
@@ -274,6 +277,8 @@ export function inferReportsFromParents(
     'Core Report': productionOrders,
     'Backlog report': productionOrders,
     'Daily production summary': productionOrders,
+    'Vendor daily production summary':
+      Boolean(partial?.['Vendor PO']?.['Secondary Checking']) || productionOrders,
     'Advanced Planning': knittingFloor,
     'Needle Wise Planning': knittingFloor,
   };
@@ -303,6 +308,10 @@ export function mergeReportsPermissions(
       'Core Report': Boolean(r['Core Report']),
       'Backlog report': Boolean(r['Backlog report']),
       'Daily production summary': Boolean(r['Daily production summary']),
+      'Vendor daily production summary':
+        r['Vendor daily production summary'] === undefined
+          ? Boolean(inferred?.['Vendor daily production summary'])
+          : Boolean(r['Vendor daily production summary']),
       'Advanced Planning': Boolean(r['Advanced Planning']),
       'Needle Wise Planning': Boolean(r['Needle Wise Planning']),
     };

@@ -23,8 +23,12 @@ function exportQty(value: number | null | undefined): string | number {
  * Downloads the Details × date daily production matrix as an Excel-compatible CSV.
  * Layout mirrors the on-screen table: one row per Details line, one column per IST date.
  * @param report Loaded report payload
+ * @param filePrefix Download filename prefix, without the period suffix
  */
-export function downloadDailyProductionSummaryCsv(report: DailyProductionSummaryResponse): void {
+export function downloadDailyProductionSummaryCsv(
+  report: DailyProductionSummaryResponse,
+  filePrefix = "daily-production-summary"
+): void {
   const { dates, rows, columnTotals, grandTotal, year, month } = report;
 
   const headers = ["Details", ...dates.map(formatDateHeader), "Total"];
@@ -49,7 +53,7 @@ export function downloadDailyProductionSummaryCsv(report: DailyProductionSummary
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
-  a.download = `daily-production-summary-${year}${String(month).padStart(2, "0")}.csv`;
+  a.download = `${filePrefix}-${year}${String(month).padStart(2, "0")}.csv`;
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);

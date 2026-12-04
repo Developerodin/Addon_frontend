@@ -12,6 +12,7 @@ import supplierService, {
 import yarnCatalogService, { YarnCatalog } from '@/shared/services/yarnCatalogService';
 import yarnColorService, { YarnColor } from '@/shared/services/yarnColorService';
 import ColorPickerDrawer from '@/shared/components/ColorPickerDrawer';
+import ShadeStatusSelect, { ShadeStatus } from '../../components/ShadeStatusSelect';
 
 interface YarnDetailForm {
   yarnCatalogId: string;
@@ -20,6 +21,7 @@ interface YarnDetailForm {
   yarnsubtype: string;
   color: string;
   shadeNumber: string;
+  shadeStatus: ShadeStatus;
   tearweight: string;
 }
 
@@ -47,6 +49,7 @@ const defaultYarnDetail: YarnDetailForm = {
   yarnsubtype: '',
   color: '',
   shadeNumber: '',
+  shadeStatus: 'active',
   tearweight: '',
 };
 
@@ -288,6 +291,7 @@ const EditBrandPage = () => {
                 yarnsubtype: yarnSubtypeId,
                 color: colorId,
                 shadeNumber: typeof detail.shadeNumber === 'string' ? detail.shadeNumber : '',
+                shadeStatus: detail.shadeStatus === 'inactive' ? 'inactive' : 'active',
                 tearweight:
                   typeof detail.tearweight === 'string'
                     ? detail.tearweight
@@ -415,8 +419,10 @@ const EditBrandPage = () => {
 
       // Extract shade number from matching supplier detail or keep existing
       let shadeNumber = currentDetail?.shadeNumber || '';
+      let shadeStatus: ShadeStatus = currentDetail?.shadeStatus === 'inactive' ? 'inactive' : 'active';
       if (matchingSupplierDetail?.shadeNumber) {
         shadeNumber = matchingSupplierDetail.shadeNumber;
+        shadeStatus = matchingSupplierDetail.shadeStatus === 'inactive' ? 'inactive' : 'active';
       }
 
       // Extract tear weight from matching supplier detail or keep existing
@@ -437,6 +443,7 @@ const EditBrandPage = () => {
         yarnsubtype: yarnSubtypeId,
         color: colorId,
         shadeNumber: shadeNumber,
+        shadeStatus,
         tearweight: tearweight,
       });
 
@@ -629,6 +636,7 @@ const EditBrandPage = () => {
               if (detail.shadeNumber.trim()) {
                 normalizedDetail.shadeNumber = detail.shadeNumber.trim();
               }
+              normalizedDetail.shadeStatus = detail.shadeStatus === 'inactive' ? 'inactive' : 'active';
               if (detail.tearweight.trim()) {
                 normalizedDetail.tearweight = detail.tearweight.trim();
               }
@@ -1277,12 +1285,24 @@ const EditBrandPage = () => {
                                     </div>
                                   </td>
                                   <td className="px-4 py-3 align-top">
+                                    <label className="sr-only" htmlFor={`edit-shade-number-${originalIndex}`}>
+                                      Shade number
+                                    </label>
                                     <input
+                                      id={`edit-shade-number-${originalIndex}`}
                                       type="text"
                                       value={detail.shadeNumber}
                                       onChange={(e) => handleYarnDetailChange(originalIndex, 'shadeNumber', e.target.value)}
                                       className="form-control"
                                       placeholder="Enter shade number"
+                                      aria-label={`Shade number for ${detail.yarnName || 'yarn'}`}
+                                    />
+                                    <ShadeStatusSelect
+                                      compact
+                                      id={`edit-shade-status-${originalIndex}`}
+                                      value={detail.shadeStatus === 'inactive' ? 'inactive' : 'active'}
+                                      shadeLabel={detail.shadeNumber || detail.yarnName || `row ${originalIndex + 1}`}
+                                      onChange={(shadeStatus) => handleYarnDetailChange(originalIndex, 'shadeStatus', shadeStatus)}
                                     />
                                   </td>
                                   <td className="px-4 py-3 align-top">

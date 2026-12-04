@@ -169,6 +169,14 @@ const BaseMenuItems: any = [
       },
       {
         icon: ReportsIcon,
+        path: "/reports/vendor-daily-production-summary",
+        type: "link",
+        active: false,
+        selected: false,
+        title: "Vendor daily production summary",
+      },
+      {
+        icon: ReportsIcon,
         path: "/reports/advanced-planning",
         type: "link",
         active: false,

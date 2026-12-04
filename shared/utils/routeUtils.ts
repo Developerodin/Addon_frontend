@@ -27,6 +27,7 @@ export const getFirstAvailableRoute = (permissions: NavigationPermissions | null
     { path: '/dashboards/main', permission: hasAnyDashboardAccess(dashboard) },
     { path: '/reports/production-order-summary', permission: permissions.Reports?.['Production order summary'] },
     { path: '/reports/daily-production-summary', permission: permissions.Reports?.['Daily production summary'] },
+    { path: '/reports/vendor-daily-production-summary', permission: permissions.Reports?.['Vendor daily production summary'] },
     { path: '/reports/advanced-planning', permission: permissions.Reports?.['Advanced Planning'] },
     { path: '/reports/needle-wise-planning', permission: permissions.Reports?.['Needle Wise Planning'] },
     { path: '/reports/backlog-report', permission: permissions.Reports?.['Backlog report'] },

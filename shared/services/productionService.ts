@@ -1536,6 +1536,25 @@ class ProductionService {
     return this.request<DailyProductionSummaryResponse>(endpoint);
   }
 
+  /** Vendor daily production summary: vendor floors, all vendor POs summed, per IST day. */
+  async getVendorDailyProductionSummary(filters: {
+    year?: number;
+    month?: number;
+    includeExtraRows?: boolean;
+  } = {}): Promise<ApiResponse<DailyProductionSummaryResponse>> {
+    const queryParams = new URLSearchParams();
+    Object.entries(filters).forEach(([key, value]) => {
+      if (value !== undefined && value !== null) {
+        queryParams.append(key, String(value));
+      }
+    });
+    const queryString = queryParams.toString();
+    const endpoint = queryString
+      ? `/reports/vendor-daily-production-summary?${queryString}`
+      : "/reports/vendor-daily-production-summary";
+    return this.request<DailyProductionSummaryResponse>(endpoint);
+  }
+
   /** Knitting floor report: in-period knit output and M4 by order, article, and machine. */
   async getKnittingFloorReport(filters: {
     startDate: string;
