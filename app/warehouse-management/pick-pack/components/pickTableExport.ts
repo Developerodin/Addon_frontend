@@ -103,6 +103,114 @@ function skuGroupLabel(group: PickSkuGroup): string {
 const escHtml = (value: string) =>
   value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
+/** Header lines for the article-grouped pick list sheet. */
+export interface ArticleGroupedPickListMetaLine {
+  label: string;
+  value: string;
+}
+
+/** Inputs for the article-first pick list print (article/pair, then style codes). */
+export interface ArticleGroupedPickListPrintOptions {
+  title: string;
+  metaLines: ArticleGroupedPickListMetaLine[];
+  items: PickListOrderItem[];
+  footerNote?: string;
+}
+
+/**
+ * HTML for the pick sheet that lists each article or pair, then the style codes to collect.
+ * Pickup Qty is left blank so the picker writes it on the sheet.
+ * @param options - Title, header lines, and pick rows
+ */
+export function buildArticleGroupedPickListHtml(options: ArticleGroupedPickListPrintOptions): string {
+  const { title, metaLines, items, footerNote } = options;
+  const noStockCount = countNoStockPickLines(items);
+  const skuGroups = groupPickItemsBySku(items);
+  const totalQuantity = items.reduce((sum, item) => sum + Number(item.quantity || 0), 0);
+  const totalPickup = items.reduce((sum, item) => sum + Number(item.pickupQuantity || 0), 0);
+
+  const metaBlock = metaLines
+    .filter((line) => line.value.trim())
+    .map(
+      (line) =>
+        `<div class="meta-line"><strong>${escHtml(line.label)}:</strong> ${escHtml(line.value)}</div>`,
+    )
+    .join("");
+
+  const stockWarningBlock =
+    noStockCount > 0
+      ? `<div class="stock-alert" role="alert">${noStockCount} style code${noStockCount === 1 ? "" : "s"} with <strong>NO STOCK</strong> — see Stock column below.</div>`
+      : "";
+
+  const groupBlocks = skuGroups
+    .map((skuGroup) => {
+      const itemRows = skuGroup.items
+        .map((item) => {
+          const stock = formatPickLineStock(item);
+          return `<tr class="${stock.noStock ? "no-stock" : ""}">
+              <td>${escHtml(item.styleCode || item.skuCode)}</td>
+              <td>${escHtml(item.shade || "—")}</td>
+              <td>${escHtml(item.size || "—")}</td>
+              <td style="text-align:center">${item.quantity}</td>
+              <td style="text-align:center" class="${stock.noStock ? "stock-none" : ""}">${escHtml(stock.text)}</td>
+              <td style="text-align:center" class="pickup-qty-cell"></td>
+            </tr>`;
+        })
+        .join("");
+
+      return `<div class="sku-group">
+        <div class="sku-group-title">${escHtml(skuGroupLabel(skuGroup))} · Total Qty: ${skuGroup.totalQuantity}</div>
+        <table>
+          <thead>
+            <tr>
+              <th>Style Code</th>
+              <th>Color</th>
+              <th>Size</th>
+              <th style="text-align:center">Qty</th>
+              <th style="text-align:center">Stock</th>
+              <th style="text-align:center">Pickup Qty</th>
+            </tr>
+          </thead>
+          <tbody>${itemRows}</tbody>
+        </table>
+      </div>`;
+    })
+    .join("");
+
+  const groupWord = skuGroups.length === 1 ? "" : "s";
+
+  return `<!DOCTYPE html>
+<html><head><title>${escHtml(title)}</title>
+<style>
+  *{margin:0;padding:0;box-sizing:border-box}
+  body{font-family:Arial,Helvetica,sans-serif;padding:24px;color:#1a1a1a}
+  h2{font-size:16px;margin-bottom:6px}
+  .meta-block{margin-bottom:12px}
+  .meta-line{font-size:13px;font-weight:600;color:#374151;margin-bottom:4px}
+  .meta{font-size:12px;color:#666;margin-bottom:16px}
+  .stock-alert{font-size:12px;font-weight:700;color:#991b1b;background:#fef2f2;border:1px solid #fecaca;padding:8px 10px;margin-bottom:12px;border-radius:4px}
+  .sku-group{margin-bottom:16px;page-break-inside:avoid}
+  .sku-group-title{font-size:12px;font-weight:700;background:#ede9fe;color:#5b21b6;padding:6px 10px;border:1px solid #d1d5db;border-bottom:none;text-transform:uppercase;letter-spacing:.3px}
+  table{width:100%;border-collapse:collapse;font-size:12px}
+  th,td{border:1px solid #d1d5db;padding:6px 10px;text-align:left}
+  th{background:#f3f4f6;font-weight:700;text-transform:uppercase;font-size:11px;letter-spacing:.5px}
+  tr:nth-child(even){background:#fafafa}
+  tr.no-stock{background:#fef2f2!important}
+  td.stock-none{color:#b91c1c;font-weight:700;text-transform:uppercase}
+  td.pickup-qty-cell{min-height:1.5em}
+  .summary{margin-top:12px;font-size:11px;color:#555}
+  @media print{body{padding:12px}button{display:none!important}}
+</style>
+</head><body>
+  <h2>${escHtml(title)}</h2>
+  <div class="meta-block">${metaBlock}</div>
+  ${stockWarningBlock}
+  <div class="meta">${items.length} items · ${skuGroups.length} pair/article group${groupWord} · Total Qty: ${totalQuantity} · Picked: ${totalPickup}</div>
+  ${groupBlocks}
+  <div class="summary">Printed on ${new Date().toLocaleString()}${footerNote ? ` · ${escHtml(footerNote)}` : ""}</div>
+</body></html>`;
+}
+
 /**
  * Download pick list for an order as Excel, grouped by pair/article SKU.
  * @param group - Order pick group
@@ -175,87 +283,16 @@ export function printOrderPickList(group: PickListOrderGroup) {
   const clientLine = formatClientLabel({ clientName: group.clientName, clientType: group.clientType });
   const pickerLine = formatPickerLabel(group.pickerName);
   const addonOrderLine = formatAddonOrderLine(group.addonOrderId);
-  const noStockCount = countNoStockPickLines(group.items);
-  const addonBlock = addonOrderLine
-    ? `<div class="meta-line"><strong>Addon order ID:</strong> ${escHtml(addonOrderLine)}</div>`
-    : "";
-  const clientBlock = clientLine ? `<div class="meta-line"><strong>Client:</strong> ${escHtml(clientLine)}</div>` : "";
-  const pickerBlock = `<div class="meta-line"><strong>Picker:</strong> ${escHtml(pickerLine)}</div>`;
-  const stockWarningBlock =
-    noStockCount > 0
-      ? `<div class="stock-alert" role="alert">${noStockCount} style code${noStockCount === 1 ? "" : "s"} with <strong>NO STOCK</strong> — see Stock column below.</div>`
-      : "";
-  const skuGroups = groupPickItemsBySku(group.items);
+  const metaLines: ArticleGroupedPickListMetaLine[] = [];
+  if (addonOrderLine) metaLines.push({ label: "Addon order ID", value: addonOrderLine });
+  if (clientLine) metaLines.push({ label: "Client", value: clientLine });
+  metaLines.push({ label: "Picker", value: pickerLine });
 
-  const groupBlocks = skuGroups
-    .map((skuGroup) => {
-      const itemRows = skuGroup.items
-        .map((item) => {
-          const stock = formatPickLineStock(item);
-          return `<tr class="${stock.noStock ? "no-stock" : ""}">
-              <td>${escHtml(item.styleCode || item.skuCode)}</td>
-              <td>${escHtml(item.shade || "—")}</td>
-              <td>${escHtml(item.size || "—")}</td>
-              <td style="text-align:center">${item.quantity}</td>
-              <td style="text-align:center" class="${stock.noStock ? "stock-none" : ""}">${escHtml(stock.text)}</td>
-              <td style="text-align:center" class="pickup-qty-cell"></td>
-            </tr>`;
-        })
-        .join("");
-
-      return `<div class="sku-group">
-        <div class="sku-group-title">${escHtml(skuGroupLabel(skuGroup))} · Total Qty: ${skuGroup.totalQuantity}</div>
-        <table>
-          <thead>
-            <tr>
-              <th>Style Code</th>
-              <th>Color</th>
-              <th>Size</th>
-              <th style="text-align:center">Qty</th>
-              <th style="text-align:center">Stock</th>
-              <th style="text-align:center">Pickup Qty</th>
-            </tr>
-          </thead>
-          <tbody>${itemRows}</tbody>
-        </table>
-      </div>`;
-    })
-    .join("");
-
-  const html = `<!DOCTYPE html>
-<html><head><title>Pick List – ${group.orderNumber}</title>
-<style>
-  *{margin:0;padding:0;box-sizing:border-box}
-  body{font-family:Arial,Helvetica,sans-serif;padding:24px;color:#1a1a1a}
-  h2{font-size:16px;margin-bottom:6px}
-  .meta-block{margin-bottom:12px}
-  .meta-line{font-size:13px;font-weight:600;color:#374151;margin-bottom:4px}
-  .meta{font-size:12px;color:#666;margin-bottom:16px}
-  .stock-alert{font-size:12px;font-weight:700;color:#991b1b;background:#fef2f2;border:1px solid #fecaca;padding:8px 10px;margin-bottom:12px;border-radius:4px}
-  .sku-group{margin-bottom:16px;page-break-inside:avoid}
-  .sku-group-title{font-size:12px;font-weight:700;background:#ede9fe;color:#5b21b6;padding:6px 10px;border:1px solid #d1d5db;border-bottom:none;text-transform:uppercase;letter-spacing:.3px}
-  table{width:100%;border-collapse:collapse;font-size:12px}
-  th,td{border:1px solid #d1d5db;padding:6px 10px;text-align:left}
-  th{background:#f3f4f6;font-weight:700;text-transform:uppercase;font-size:11px;letter-spacing:.5px}
-  tr:nth-child(even){background:#fafafa}
-  tr.no-stock{background:#fef2f2!important}
-  td.stock-none{color:#b91c1c;font-weight:700;text-transform:uppercase}
-  td.pickup-qty-cell{min-height:1.5em}
-  .summary{margin-top:12px;font-size:11px;color:#555}
-  @media print{body{padding:12px}button{display:none!important}}
-</style>
-</head><body>
-  <h2>Pick List – ${escHtml(group.orderNumber)}</h2>
-  <div class="meta-block">
-    ${addonBlock}
-    ${clientBlock}
-    ${pickerBlock}
-  </div>
-  ${stockWarningBlock}
-  <div class="meta">${group.totalItems} items · ${skuGroups.length} pair/article group${skuGroups.length === 1 ? "" : "s"} · Total Qty: ${group.totalQuantity} · Picked: ${group.totalPickupQuantity}</div>
-  ${groupBlocks}
-  <div class="summary">Printed on ${new Date().toLocaleString()}</div>
-</body></html>`;
+  const html = buildArticleGroupedPickListHtml({
+    title: `Pick List – ${group.orderNumber}`,
+    metaLines,
+    items: group.items,
+  });
 
   const w = window.open("", "_blank");
   if (!w) return;
