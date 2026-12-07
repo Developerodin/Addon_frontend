@@ -220,13 +220,33 @@ export const ALL_DASHBOARD_NAV_DEFAULTS: DashboardNavPermissions = {
 };
 
 /**
+ * Production Dashboard follows Production Planning when that dashboard flag was never stored.
+ * A legacy `Dashboard: false` boolean is treated as "not set", not as an explicit opt-out.
+ * @param partial - Stored navigation
+ */
+export function inferDashboardFromParents(
+  partial: Partial<NavigationPermissions> | undefined
+): DashboardNavPermissions {
+  const planning = partial?.['Production Planning'];
+  const anyProduction = Boolean(
+    planning && Object.values(planning).some((value) => value === true)
+  );
+  return {
+    ...EMPTY_DASHBOARD_NAV_DEFAULTS,
+    'Production Dashboard': anyProduction,
+  };
+}
+
+/**
  * Normalizes legacy boolean `Dashboard` flags and partial objects into the nested shape.
  * @param raw - Stored Dashboard permission (boolean or object)
  * @param defaults - Fallback nested flags
+ * @param inferred - Flags derived from modules the user already has, used when a key was never stored
  */
 export function mergeDashboardPermissions(
   raw: boolean | DashboardNavPermissions | undefined,
-  defaults: DashboardNavPermissions
+  defaults: DashboardNavPermissions,
+  inferred?: DashboardNavPermissions
 ): DashboardNavPermissions {
   if (raw === true) {
     return { ...ALL_DASHBOARD_NAV_DEFAULTS };
@@ -236,7 +256,10 @@ export function mergeDashboardPermissions(
     return {
       ...defaults,
       'Catalog Dashboard': Boolean(r['Catalog Dashboard']),
-      'Production Dashboard': Boolean(r['Production Dashboard']),
+      'Production Dashboard':
+        r['Production Dashboard'] === undefined
+          ? Boolean(inferred?.['Production Dashboard'])
+          : Boolean(r['Production Dashboard']),
       'Vendor Dashboard': Boolean(r['Vendor Dashboard']),
       'Yarn Dashboard': Boolean(r['Yarn Dashboard']),
       'Warehouse Dashboard':
@@ -253,7 +276,10 @@ export function mergeDashboardPermissions(
           : Boolean(r['Article Dashboard']),
     };
   }
-  return { ...defaults };
+  return {
+    ...defaults,
+    'Production Dashboard': Boolean(inferred?.['Production Dashboard']),
+  };
 }
 
 /**
@@ -366,7 +392,7 @@ export function inferReportsFromParents(
     'Inward report': warehouseReports,
     'Order fulfilment report': warehouseReports,
     'Return report': warehouseReports,
-    'Article reports': Boolean(legacyReportOn),
+    'Article reports': Boolean(legacyReportOn) || productionOrders,
     'Sales report': Boolean(partial?.Sales?.['All Sales']),
   };
 }
@@ -499,7 +525,8 @@ export function mergeNavigationWithDefaults(
     ...partial,
     Dashboard: mergeDashboardPermissions(
       partial.Dashboard as boolean | DashboardNavPermissions | undefined,
-      defaultPermissions.Dashboard
+      defaultPermissions.Dashboard,
+      inferDashboardFromParents(partial)
     ),
     Reports: mergeReportsPermissions(
       partial.Reports as boolean | ReportsNavPermissions | undefined,
@@ -671,7 +698,7 @@ export const EMPTY_YARN_ISSUE_NAV_DEFAULTS = defaultPermissions['Yarn Management
 const NAVIGATION_CACHE_KEY = 'navigationPermissions';
 const NAVIGATION_CACHE_VERSION_KEY = 'navigationPermissionsVersion';
 /** Bump when permission semantics change (e.g. Help & Support opt-in). */
-const NAVIGATION_CACHE_VERSION = '11';
+const NAVIGATION_CACHE_VERSION = '12';
 
 interface NavigationProviderProps {
   children: ReactNode;

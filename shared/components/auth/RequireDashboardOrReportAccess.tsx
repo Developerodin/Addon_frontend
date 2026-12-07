@@ -41,7 +41,7 @@ export function RequireDashboardOrReportAccess({ children }: RequireDashboardOrR
   const pathname = usePathname() || '';
   const router = useRouter();
   const { hasPermission, hasSubPermission, isLoading, permissions } = useNavigation();
-  const base = pathname.split('?')[0];
+  const base = (pathname.split('?')[0] || '/').replace(/\/+$/, '') || '/';
 
   let allowed = true;
   if (base === '/dashboards' || base === '/dashboards/main' || base === '/dashboard') {
