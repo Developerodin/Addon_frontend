@@ -67,11 +67,10 @@ const DashboardPage = () => {
     handleExportUnallocatedReport,
   } = useYarnDashboardExports(searchTerm, statusFilter);
 
-  const hasPermission = hasSubPermission("/yarn-management", "Dashboard");
-  const hasReportPermission = hasSubPermission(
-    "/yarn-management",
-    "Analytics & reports"
-  );
+  const hasPermission = hasSubPermission("/reports", "Live Inventory");
+  const hasReportPermission =
+    hasSubPermission("/reports", "PO Analytics") ||
+    hasSubPermission("/reports", "Yarn Analytics");
 
   /**
    * Deep links from yarn analytics (`?yarn_name=` / `?yarn_id=`) prefill the inventory search once.

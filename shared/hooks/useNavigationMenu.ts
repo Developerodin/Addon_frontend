@@ -45,6 +45,30 @@ export const useNavigationMenu = (menuItems: MenuItem[]): MenuItem[] => {
   };
 
   /**
+   * Reports sidebar links that still use yarn or warehouse URLs.
+   * @param path - Sidebar href, including the query string
+   * @param title - Sidebar label, also the Reports permission key
+   * @returns Whether the link is allowed, or null when this path is not one of those reports
+   */
+  const reportsMovedLeafAllowed = (path: string, title: string): boolean | null => {
+    const [base, query = ''] = path.split('?');
+    if (base === '/yarn-management/dashboard') {
+      return hasSubPermission('/reports', 'Live Inventory');
+    }
+    if (base === '/yarn-management/dashboard/report') {
+      return hasSubPermission('/reports', 'Yarn Stock Report');
+    }
+    if (base === '/yarn-management/dashboard/analytics') {
+      if (query.includes('tab=yarn')) return hasSubPermission('/reports', 'Yarn Analytics');
+      return hasSubPermission('/reports', 'PO Analytics');
+    }
+    if (base === '/warehouse-management/reports') {
+      return hasSubPermission('/reports', title);
+    }
+    return null;
+  };
+
+  /**
    * Maps sidebar URLs under Yarn Issue to nested permission keys (includes add/edit under orders).
    */
   const yarnIssuePathAllowed = (path: string): boolean => {
@@ -258,13 +282,8 @@ export const useNavigationMenu = (menuItems: MenuItem[]): MenuItem[] => {
                   const permissionKey = getPermissionKey(nestedChild.title, nestedChild.path);
                   return hasSubPermission('/yarn-management/purchase-management', permissionKey);
                 }
-                // Handle Analytics & reports children (Live Inventory, reports, analytics tabs)
-                if (nestedPathBase === '/yarn-management/dashboard') {
-                  return hasSubPermission('/yarn-management', 'Dashboard');
-                }
-                if (nestedPathBase.startsWith('/yarn-management/dashboard/')) {
-                  return hasSubPermission('/yarn-management', 'Analytics & reports');
-                }
+                const movedReport = reportsMovedLeafAllowed(nestedChild.path, nestedChild.title);
+                if (movedReport !== null) return movedReport;
                 // Handle Purchase Order and Purchase Order Received which are direct links
                 if (nestedChild.path === '/yarn-management/purchase') {
                   return hasSubPermission('/yarn-management/purchase-management', 'Purchase Order');
@@ -298,12 +317,8 @@ export const useNavigationMenu = (menuItems: MenuItem[]): MenuItem[] => {
             if (child.path.startsWith('/yarn-management/')) {
               const childName = child.title;
               // Handle Dashboard permission
-              if (child.path === '/yarn-management/dashboard') {
-                return hasSubPermission('/yarn-management', 'Dashboard');
-              }
-              if (child.path.startsWith('/yarn-management/dashboard/')) {
-                return hasSubPermission('/yarn-management', 'Analytics & reports');
-              }
+              const movedReport = reportsMovedLeafAllowed(child.path, child.title);
+              if (movedReport !== null) return movedReport;
               // Handle Cataloguing permission (shown under catalog but uses yarn-management permissions)
               if (child.path === '/yarn-management/cataloguing') {
                 return hasSubPermission('/yarn-management', 'Cataloguing');
@@ -396,13 +411,8 @@ export const useNavigationMenu = (menuItems: MenuItem[]): MenuItem[] => {
                     const permissionKey = getPermissionKey(nestedChild.title, nestedChild.path);
                     return hasSubPermission('/yarn-management/purchase-management', permissionKey);
                   }
-                  // Analytics & reports children
-                  if (nestedPathBase === '/yarn-management/dashboard') {
-                    return hasSubPermission('/yarn-management', 'Dashboard');
-                  }
-                  if (nestedPathBase.startsWith('/yarn-management/dashboard/')) {
-                    return hasSubPermission('/yarn-management', 'Analytics & reports');
-                  }
+                  const movedReport = reportsMovedLeafAllowed(nestedChild.path, nestedChild.title);
+                  if (movedReport !== null) return movedReport;
                   // Handle Purchase Order and Purchase Order Received which are direct links
                   if (nestedChild.path === '/yarn-management/purchase') {
                     return hasSubPermission('/yarn-management/purchase-management', 'Purchase Order');
@@ -505,13 +515,8 @@ export const useNavigationMenu = (menuItems: MenuItem[]): MenuItem[] => {
                   const permissionKey = getPermissionKey(nestedChild.title, nestedChild.path);
                   return hasSubPermission('/yarn-management/purchase-management', permissionKey);
                 }
-                // Analytics & reports children
-                if (nestedPathBase === '/yarn-management/dashboard') {
-                  return hasSubPermission('/yarn-management', 'Dashboard');
-                }
-                if (nestedPathBase.startsWith('/yarn-management/dashboard/')) {
-                  return hasSubPermission('/yarn-management', 'Analytics & reports');
-                }
+                const movedReport = reportsMovedLeafAllowed(nestedChild.path, nestedChild.title);
+                if (movedReport !== null) return movedReport;
                 // Handle Purchase Order and Purchase Order Received which are direct links
                 if (nestedChild.path === '/yarn-management/purchase') {
                   return hasSubPermission('/yarn-management/purchase-management', 'Purchase Order');
@@ -544,12 +549,8 @@ export const useNavigationMenu = (menuItems: MenuItem[]): MenuItem[] => {
             if (child.path.startsWith('/yarn-management/')) {
               const childName = child.title;
               // Handle Dashboard permission
-              if (child.path === '/yarn-management/dashboard') {
-                return hasSubPermission('/yarn-management', 'Dashboard');
-              }
-              if (child.path.startsWith('/yarn-management/dashboard/')) {
-                return hasSubPermission('/yarn-management', 'Analytics & reports');
-              }
+              const movedReport = reportsMovedLeafAllowed(child.path, child.title);
+              if (movedReport !== null) return movedReport;
               // Handle Cataloguing permission (shown under catalog but uses yarn-management permissions)
               if (child.path === '/yarn-management/cataloguing') {
                 return hasSubPermission('/yarn-management', 'Cataloguing');
@@ -648,13 +649,8 @@ export const useNavigationMenu = (menuItems: MenuItem[]): MenuItem[] => {
                     const permissionKey = getPermissionKey(nestedChild.title, nestedChild.path);
                     return hasSubPermission('/yarn-management/purchase-management', permissionKey);
                   }
-                  // Analytics & reports children
-                  if (nestedPathBase === '/yarn-management/dashboard') {
-                    return hasSubPermission('/yarn-management', 'Dashboard');
-                  }
-                  if (nestedPathBase.startsWith('/yarn-management/dashboard/')) {
-                    return hasSubPermission('/yarn-management', 'Analytics & reports');
-                  }
+                  const movedReport = reportsMovedLeafAllowed(nestedChild.path, nestedChild.title);
+                  if (movedReport !== null) return movedReport;
                   // Handle Purchase Order and Purchase Order Received which are direct links
                   if (nestedChild.path === '/yarn-management/purchase') {
                     return hasSubPermission('/yarn-management/purchase-management', 'Purchase Order');

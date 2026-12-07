@@ -3,6 +3,7 @@
 import React, { Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Seo from "@/shared/layout-components/seo/seo";
+import { useNavigation } from "@/shared/contextapi/navigationContext";
 import InwardReport from "./components/InwardReport";
 import OrderFulfilmentReport from "./components/OrderFulfilmentReport";
 import ReturnReport from "./components/ReturnReport";
@@ -32,7 +33,10 @@ function resolveReportTab(value: string | null): ReportTab {
 function ReportsPageInner() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const activeTab = resolveReportTab(searchParams.get("tab"));
+  const { hasSubPermission } = useNavigation();
+  const activeTab = resolveReportTab(searchParams?.get("tab") ?? null);
+  const visibleTabs = REPORT_TABS.filter((tab) => hasSubPermission("/reports", tab.label));
+  const activeAllowed = visibleTabs.some((tab) => tab.key === activeTab);
 
   /**
    * Switches the visible report and keeps the sidebar URL in sync.
@@ -47,7 +51,7 @@ function ReportsPageInner() {
       <Seo title="Warehouse reports" />
       <div className="bg-white shadow-sm border border-gray-100 overflow-hidden">
         <nav className="flex flex-wrap border-b border-gray-200" aria-label="Warehouse reports">
-          {REPORT_TABS.map((tab) => (
+          {visibleTabs.map((tab) => (
             <button
               key={tab.key}
               type="button"
@@ -63,10 +67,18 @@ function ReportsPageInner() {
             </button>
           ))}
         </nav>
-        {activeTab === "warehouse-stock" ? <WarehouseStockReport /> : null}
-        {activeTab === "inward" ? <InwardReport /> : null}
-        {activeTab === "order-fulfilment" ? <OrderFulfilmentReport /> : null}
-        {activeTab === "returns" ? <ReturnReport /> : null}
+        {!activeAllowed ? (
+          <div className="flex flex-col items-center justify-center py-20 text-center" role="status">
+            <h2 className="text-sm font-bold text-gray-500">Access restricted</h2>
+            <p className="mt-1 text-[12px] text-gray-400">
+              You do not have permission for this warehouse report.
+            </p>
+          </div>
+        ) : null}
+        {activeAllowed && activeTab === "warehouse-stock" ? <WarehouseStockReport /> : null}
+        {activeAllowed && activeTab === "inward" ? <InwardReport /> : null}
+        {activeAllowed && activeTab === "order-fulfilment" ? <OrderFulfilmentReport /> : null}
+        {activeAllowed && activeTab === "returns" ? <ReturnReport /> : null}
       </div>
     </div>
   );

@@ -47,7 +47,7 @@ const YarnReportPage = () => {
   /** Prevents repeat automatic loads when dates change; manual Submit always runs. */
   const autoFetchDoneRef = useRef(false);
 
-  const hasPermission = hasSubPermission("/yarn-management", "Analytics & reports");
+  const hasPermission = hasSubPermission("/reports", "Yarn Stock Report");
 
   /**
    * Loads yarn report rows from the API for the given snapshot date range.

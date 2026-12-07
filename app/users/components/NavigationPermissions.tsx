@@ -31,17 +31,53 @@ const NavigationPermissions: React.FC<NavigationPermissionsProps> = ({ navigatio
     { key: 'Article Dashboard', label: 'Article Dashboard' },
   ]
 
-  const reportSections = [
-    { key: 'Production order summary', label: 'Production order summary' },
-    { key: 'Daily production summary', label: 'Daily production summary' },
-    { key: 'Vendor daily production summary', label: 'Vendor daily production summary' },
-    { key: 'Advanced Planning', label: 'Advanced Planning' },
-    { key: 'Needle Wise Planning', label: 'Needle Wise Planning' },
-    { key: 'Order Tracker', label: 'Order Tracker' },
-    { key: 'Backlog report', label: 'Backlog report' },
-    { key: 'Core Report', label: 'Core Report' },
-    { key: 'Invoice Report', label: 'Vendor Report' },
-    { key: 'Sales report', label: 'Sales and order report' },
+  const reportGroups = [
+    {
+      title: 'Yarn',
+      items: [
+        { key: 'Yarn Demand', label: 'Yarn Demand' },
+        { key: 'Live Inventory', label: 'Live Inventory' },
+        { key: 'Yarn Stock Report', label: 'Yarn Stock Report' },
+        { key: 'PO Analytics', label: 'PO Analytics' },
+        { key: 'Yarn Analytics', label: 'Yarn Analytics' },
+      ],
+    },
+    {
+      title: 'Production',
+      items: [
+        { key: 'Order Tracker', label: 'Order Tracker' },
+        { key: 'Production order summary', label: 'Production order summary' },
+        { key: 'Daily production summary', label: 'Daily production summary' },
+        { key: 'Advanced Planning', label: 'Advanced Planning' },
+        { key: 'Needle Wise Planning', label: 'Needle Wise Planning' },
+        { key: 'Backlog report', label: 'Backlog report' },
+        { key: 'Core Report', label: 'Core Report' },
+      ],
+    },
+    {
+      title: 'Vendor',
+      items: [
+        { key: 'Vendor daily production summary', label: 'Vendor daily production summary' },
+        { key: 'Invoice Report', label: 'Vendor Report' },
+      ],
+    },
+    {
+      title: 'Warehouse',
+      items: [
+        { key: 'Warehouse stock', label: 'Warehouse stock' },
+        { key: 'Inward report', label: 'Inward report' },
+        { key: 'Order fulfilment report', label: 'Order fulfilment report' },
+        { key: 'Return report', label: 'Return report' },
+      ],
+    },
+    {
+      title: 'Article',
+      items: [{ key: 'Article reports', label: 'Article reports' }],
+    },
+    {
+      title: 'Sales and Order',
+      items: [{ key: 'Sales report', label: 'Sales and order report' }],
+    },
   ]
 
   const catalogSections = [
@@ -223,17 +259,25 @@ const NavigationPermissions: React.FC<NavigationPermissionsProps> = ({ navigatio
 
         <div>
           <h4 className="text-md font-medium text-gray-900 mb-3">Reports</h4>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 ml-4">
-            {reportSections.map((subsection) => (
-              <label key={subsection.key} className="flex items-center">
-                <input
-                  type="checkbox"
-                  checked={(navigation.Reports as Record<string, boolean> | undefined)?.[subsection.key] === true}
-                  onChange={(e) => onChange('Reports', subsection.key, null, e.target.checked)}
-                  className="rounded border-gray-300 text-primary focus:ring-primary"
-                />
-                <span className="ml-2 text-sm text-gray-700">{subsection.label}</span>
-              </label>
+          <div className="space-y-4 ml-4">
+            {reportGroups.map((group) => (
+              <div key={group.title}>
+                <h5 className="text-sm font-medium text-gray-800 mb-2">{group.title}</h5>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3 ml-4">
+                  {group.items.map((subsection) => (
+                    <label key={subsection.key} className="flex items-center">
+                      <input
+                        type="checkbox"
+                        checked={(navigation.Reports as Record<string, boolean> | undefined)?.[subsection.key] === true}
+                        onChange={(e) => onChange('Reports', subsection.key, null, e.target.checked)}
+                        className="rounded border-gray-300 text-primary focus:ring-primary"
+                        aria-label={subsection.label}
+                      />
+                      <span className="ml-2 text-sm text-gray-700">{subsection.label}</span>
+                    </label>
+                  ))}
+                </div>
+              </div>
             ))}
           </div>
         </div>

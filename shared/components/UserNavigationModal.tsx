@@ -194,6 +194,11 @@ const UserNavigationModal: React.FC<UserNavigationModalProps> = ({
                 className="text-xs text-primary hover:text-primary-dark"
                 onClick={() =>
                   handleSelectAll('Reports', [
+                    'Yarn Demand',
+                    'Live Inventory',
+                    'Yarn Stock Report',
+                    'PO Analytics',
+                    'Yarn Analytics',
                     'Production order summary',
                     'Daily production summary',
                     'Vendor daily production summary',
@@ -203,6 +208,11 @@ const UserNavigationModal: React.FC<UserNavigationModalProps> = ({
                     'Backlog report',
                     'Core Report',
                     'Invoice Report',
+                    'Warehouse stock',
+                    'Inward report',
+                    'Order fulfilment report',
+                    'Return report',
+                    'Article reports',
                     'Sales report',
                   ])
                 }
@@ -212,6 +222,11 @@ const UserNavigationModal: React.FC<UserNavigationModalProps> = ({
             </div>
             <div className="space-y-2 ml-4">
               {[
+                { key: 'Yarn Demand', label: 'Yarn Demand' },
+                { key: 'Live Inventory', label: 'Live Inventory' },
+                { key: 'Yarn Stock Report', label: 'Yarn Stock Report' },
+                { key: 'PO Analytics', label: 'PO Analytics' },
+                { key: 'Yarn Analytics', label: 'Yarn Analytics' },
                 { key: 'Production order summary', label: 'Production order summary' },
                 { key: 'Daily production summary', label: 'Daily production summary' },
                 { key: 'Vendor daily production summary', label: 'Vendor daily production summary' },
@@ -221,6 +236,11 @@ const UserNavigationModal: React.FC<UserNavigationModalProps> = ({
                 { key: 'Backlog report', label: 'Backlog report' },
                 { key: 'Core Report', label: 'Core Report' },
                 { key: 'Invoice Report', label: 'Vendor Report' },
+                { key: 'Warehouse stock', label: 'Warehouse stock' },
+                { key: 'Inward report', label: 'Inward report' },
+                { key: 'Order fulfilment report', label: 'Order fulfilment report' },
+                { key: 'Return report', label: 'Return report' },
+                { key: 'Article reports', label: 'Article reports' },
                 { key: 'Sales report', label: 'Sales and order report' },
               ].map((subsection) => (
                 <label key={subsection.key} className="flex items-center">

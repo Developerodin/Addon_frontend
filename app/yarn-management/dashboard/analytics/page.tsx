@@ -45,11 +45,12 @@ const formatLocalYmd = (d: Date): string => {
 
 function YarnAnalyticsPageContent() {
   const { hasSubPermission } = useNavigation();
-  const hasPermission = hasSubPermission("/yarn-management", "Analytics & reports");
   const searchParams = useSearchParams();
   const yarnParam = searchParams?.get("yarn_catalog_id") ?? searchParams?.get("yarn_id") ?? null;
   const tabParam = searchParams?.get("tab") as AnalyticsTab | null;
   const singleTabMode = tabParam === "purchase-orders" || tabParam === "yarn";
+  const canPo = hasSubPermission("/reports", "PO Analytics");
+  const canYarn = hasSubPermission("/reports", "Yarn Analytics");
 
   const now = new Date();
   const todayStr = formatLocalYmd(now);
@@ -57,12 +58,20 @@ function YarnAnalyticsPageContent() {
   const [activeTab, setActiveTab] = useState<AnalyticsTab>(
     tabParam === "yarn" ? "yarn" : "purchase-orders"
   );
+  const hasPermission = singleTabMode
+    ? (activeTab === "yarn" ? canYarn : canPo)
+    : canPo || canYarn;
 
   useEffect(() => {
     if (tabParam === "yarn" || tabParam === "purchase-orders") {
       setActiveTab(tabParam);
     }
   }, [tabParam]);
+
+  useEffect(() => {
+    if (activeTab === "yarn" && !canYarn && canPo) setActiveTab("purchase-orders");
+    if (activeTab === "purchase-orders" && !canPo && canYarn) setActiveTab("yarn");
+  }, [activeTab, canPo, canYarn]);
 
   const [startDate, setStartDate] = useState(() => {
     const start =
@@ -253,7 +262,7 @@ function YarnAnalyticsPageContent() {
             </div>
             <h3 className="text-sm font-bold text-gray-500 mb-1">Access Restricted</h3>
             <p className="text-[11px] text-gray-400 mb-4">
-              You need Analytics &amp; reports permission.
+              You need PO Analytics or Yarn Analytics permission.
             </p>
             <Link
               href="/yarn-management/dashboard"
@@ -374,7 +383,7 @@ function YarnAnalyticsPageContent() {
         {!singleTabMode && (
           <div className="border-b border-gray-200 bg-gray-50/50">
             <nav className="flex px-[10px]" aria-label="Analytics tabs" role="tablist">
-              {TABS.map((tab) => {
+              {TABS.filter((tab) => (tab.key === "yarn" ? canYarn : canPo)).map((tab) => {
                 const isActive = activeTab === tab.key;
                 return (
                   <button

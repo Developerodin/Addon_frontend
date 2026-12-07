@@ -14,6 +14,11 @@ export type DashboardNavPermissions = {
 };
 
 export type ReportsNavPermissions = {
+  'Yarn Demand': boolean;
+  'Live Inventory': boolean;
+  'Yarn Stock Report': boolean;
+  'PO Analytics': boolean;
+  'Yarn Analytics': boolean;
   'Invoice Report': boolean;
   'Production order summary': boolean;
   'Core Report': boolean;
@@ -23,6 +28,11 @@ export type ReportsNavPermissions = {
   'Advanced Planning': boolean;
   'Needle Wise Planning': boolean;
   'Order Tracker': boolean;
+  'Warehouse stock': boolean;
+  'Inward report': boolean;
+  'Order fulfilment report': boolean;
+  'Return report': boolean;
+  'Article reports': boolean;
   'Sales report': boolean;
 };
 
@@ -262,6 +272,11 @@ export function hasAnyDashboardAccess(
 
 /** Nested Reports flags — all off. */
 export const EMPTY_REPORTS_NAV_DEFAULTS: ReportsNavPermissions = {
+  'Yarn Demand': false,
+  'Live Inventory': false,
+  'Yarn Stock Report': false,
+  'PO Analytics': false,
+  'Yarn Analytics': false,
   'Invoice Report': false,
   'Production order summary': false,
   'Core Report': false,
@@ -271,11 +286,21 @@ export const EMPTY_REPORTS_NAV_DEFAULTS: ReportsNavPermissions = {
   'Advanced Planning': false,
   'Needle Wise Planning': false,
   'Order Tracker': false,
+  'Warehouse stock': false,
+  'Inward report': false,
+  'Order fulfilment report': false,
+  'Return report': false,
+  'Article reports': false,
   'Sales report': false,
 };
 
 /** Nested Reports flags — all on (legacy `Reports: true`). */
 export const ALL_REPORTS_NAV_DEFAULTS: ReportsNavPermissions = {
+  'Yarn Demand': true,
+  'Live Inventory': true,
+  'Yarn Stock Report': true,
+  'PO Analytics': true,
+  'Yarn Analytics': true,
   'Invoice Report': true,
   'Production order summary': true,
   'Core Report': true,
@@ -285,6 +310,11 @@ export const ALL_REPORTS_NAV_DEFAULTS: ReportsNavPermissions = {
   'Advanced Planning': true,
   'Needle Wise Planning': true,
   'Order Tracker': true,
+  'Warehouse stock': true,
+  'Inward report': true,
+  'Order fulfilment report': true,
+  'Return report': true,
+  'Article reports': true,
   'Sales report': true,
 };
 
@@ -298,7 +328,30 @@ export function inferReportsFromParents(
   const vendorList = Boolean(partial?.['Vendor PO']?.['Vendor List']);
   const productionOrders = Boolean(partial?.['Production Planning']?.['Production Orders']);
   const knittingFloor = Boolean(partial?.['Production Planning']?.['Knitting Floor']);
+  const yarnDash = Boolean(partial?.['Yarn Management']?.Dashboard);
+  const yarnAnalytics = Boolean(partial?.['Yarn Management']?.['Analytics & reports']);
+  const warehouseReports = Boolean(partial?.['Warehouse Management']?.Reports);
+  const stored = partial?.Reports as boolean | ReportsNavPermissions | undefined;
+  const storedReports = stored && typeof stored === 'object' ? stored : undefined;
+  const legacyReportOn = Boolean(
+    stored === true ||
+      storedReports?.['Invoice Report'] ||
+      storedReports?.['Production order summary'] ||
+      storedReports?.['Core Report'] ||
+      storedReports?.['Backlog report'] ||
+      storedReports?.['Daily production summary'] ||
+      storedReports?.['Vendor daily production summary'] ||
+      storedReports?.['Advanced Planning'] ||
+      storedReports?.['Needle Wise Planning'] ||
+      storedReports?.['Order Tracker'] ||
+      storedReports?.['Sales report']
+  );
   return {
+    'Yarn Demand': yarnDash || yarnAnalytics,
+    'Live Inventory': yarnDash,
+    'Yarn Stock Report': yarnAnalytics,
+    'PO Analytics': yarnAnalytics,
+    'Yarn Analytics': yarnAnalytics,
     'Invoice Report': vendorList,
     'Production order summary': productionOrders,
     'Core Report': productionOrders,
@@ -309,8 +362,23 @@ export function inferReportsFromParents(
     'Advanced Planning': knittingFloor,
     'Needle Wise Planning': knittingFloor,
     'Order Tracker': productionOrders,
+    'Warehouse stock': warehouseReports,
+    'Inward report': warehouseReports,
+    'Order fulfilment report': warehouseReports,
+    'Return report': warehouseReports,
+    'Article reports': Boolean(legacyReportOn),
     'Sales report': Boolean(partial?.Sales?.['All Sales']),
   };
+}
+
+/**
+ * Uses a stored flag when present. Missing flags keep the previous parent-page access.
+ * @param stored - Saved boolean, or undefined when the key was never written
+ * @param inferred - Fallback from the older permission that used to show this link
+ */
+function reportFlag(stored: boolean | undefined, inferred: boolean | undefined): boolean {
+  if (stored === undefined) return Boolean(inferred);
+  return Boolean(stored);
 }
 
 /**
@@ -332,6 +400,11 @@ export function mergeReportsPermissions(
     const r = raw as Record<string, boolean | undefined>;
     return {
       ...defaults,
+      'Yarn Demand': reportFlag(r['Yarn Demand'], inferred?.['Yarn Demand']),
+      'Live Inventory': reportFlag(r['Live Inventory'], inferred?.['Live Inventory']),
+      'Yarn Stock Report': reportFlag(r['Yarn Stock Report'], inferred?.['Yarn Stock Report']),
+      'PO Analytics': reportFlag(r['PO Analytics'], inferred?.['PO Analytics']),
+      'Yarn Analytics': reportFlag(r['Yarn Analytics'], inferred?.['Yarn Analytics']),
       'Invoice Report': Boolean(r['Invoice Report']),
       'Production order summary': Boolean(r['Production order summary']),
       'Core Report': Boolean(r['Core Report']),
@@ -347,6 +420,14 @@ export function mergeReportsPermissions(
         r['Order Tracker'] === undefined
           ? Boolean(r['Production order summary'])
           : Boolean(r['Order Tracker']),
+      'Warehouse stock': reportFlag(r['Warehouse stock'], inferred?.['Warehouse stock']),
+      'Inward report': reportFlag(r['Inward report'], inferred?.['Inward report']),
+      'Order fulfilment report': reportFlag(
+        r['Order fulfilment report'],
+        inferred?.['Order fulfilment report']
+      ),
+      'Return report': reportFlag(r['Return report'], inferred?.['Return report']),
+      'Article reports': reportFlag(r['Article reports'], inferred?.['Article reports']),
       'Sales report':
         r['Sales report'] === undefined
           ? Boolean(inferred?.['Sales report'])
@@ -590,7 +671,7 @@ export const EMPTY_YARN_ISSUE_NAV_DEFAULTS = defaultPermissions['Yarn Management
 const NAVIGATION_CACHE_KEY = 'navigationPermissions';
 const NAVIGATION_CACHE_VERSION_KEY = 'navigationPermissionsVersion';
 /** Bump when permission semantics change (e.g. Help & Support opt-in). */
-const NAVIGATION_CACHE_VERSION = '10';
+const NAVIGATION_CACHE_VERSION = '11';
 
 interface NavigationProviderProps {
   children: ReactNode;
@@ -919,17 +1000,6 @@ export const NavigationProvider: React.FC<NavigationProviderProps> = ({ children
     }
 
     if (parent === '/reports') {
-      if (child === 'Yarn Demand') {
-        const yarn = permissions['Yarn Management'];
-        return Boolean(
-          yarn &&
-            typeof yarn === 'object' &&
-            (yarn.Dashboard === true || yarn['Analytics & reports'] === true)
-        );
-      }
-      if (child === 'Article reports') {
-        return hasAnyReportsAccess(permissions.Reports);
-      }
       const reportsRaw = permissions.Reports as unknown as boolean | ReportsNavPermissions;
       if (reportsRaw === true) return true;
       if (reportsRaw && typeof reportsRaw === 'object') {

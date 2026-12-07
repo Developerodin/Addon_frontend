@@ -14,6 +14,11 @@ export interface NavigationPermissions {
     'Article Dashboard': boolean;
   };
   Reports: {
+    'Yarn Demand': boolean;
+    'Live Inventory': boolean;
+    'Yarn Stock Report': boolean;
+    'PO Analytics': boolean;
+    'Yarn Analytics': boolean;
     'Invoice Report': boolean;
     'Production order summary': boolean;
     'Core Report': boolean;
@@ -23,6 +28,11 @@ export interface NavigationPermissions {
     'Advanced Planning': boolean;
     'Needle Wise Planning': boolean;
     'Order Tracker': boolean;
+    'Warehouse stock': boolean;
+    'Inward report': boolean;
+    'Order fulfilment report': boolean;
+    'Return report': boolean;
+    'Article reports': boolean;
     'Sales report': boolean;
   };
   Catalog: {

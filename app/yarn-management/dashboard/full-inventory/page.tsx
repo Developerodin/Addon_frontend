@@ -34,7 +34,7 @@ const FullInventoryPage = () => {
   const [totalResults, setTotalResults] = useState(0);
   const [totalPages, setTotalPages] = useState(1);
 
-  const hasPermission = hasSubPermission("/yarn-management", "Dashboard");
+  const hasPermission = hasSubPermission("/reports", "Live Inventory");
 
   /**
    * Transform API inventory items into the UI shape.
