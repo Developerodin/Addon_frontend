@@ -23,6 +23,8 @@ interface DonutChartCardProps {
   height?: number;
   title?: string;
   subtitle?: string;
+  /** Sits on the right of the title, for an info button. */
+  headerExtra?: React.ReactNode;
   innerRadius?: number | string;
   outerRadius?: number | string;
   showLegend?: boolean;
@@ -41,6 +43,7 @@ const DonutChartCard: React.FC<DonutChartCardProps> = ({
   height = 250,
   title,
   subtitle,
+  headerExtra,
   innerRadius = '60%',
   outerRadius = '80%',
   showLegend = true,
@@ -64,7 +67,10 @@ const DonutChartCard: React.FC<DonutChartCardProps> = ({
   if (chartData.length === 0 || total === 0) {
     return (
       <div className={`bg-white rounded-lg border border-gray-200 p-4 ${className}`}>
-        {title && <h3 className="text-sm font-semibold text-gray-800 mb-1">{title}</h3>}
+        <div className="mb-1 flex items-start justify-between gap-2">
+          {title && <h3 className="text-sm font-semibold text-gray-800">{title}</h3>}
+          {headerExtra}
+        </div>
         <div className="flex items-center justify-center h-48 text-gray-400">
           <span className="text-sm">No data available</span>
         </div>
@@ -97,9 +103,12 @@ const DonutChartCard: React.FC<DonutChartCardProps> = ({
   return (
     <div className={`bg-white rounded-lg border border-gray-200 ${className}`}>
       {(title || subtitle) && (
-        <div className="px-4 pt-4 pb-2">
-          {title && <h3 className="text-sm font-semibold text-gray-800">{title}</h3>}
-          {subtitle && <p className="text-xs text-gray-500 mt-0.5">{subtitle}</p>}
+        <div className="flex items-start justify-between gap-2 px-4 pt-4 pb-2">
+          <div>
+            {title && <h3 className="text-sm font-semibold text-gray-800">{title}</h3>}
+            {subtitle && <p className="text-xs text-gray-500 mt-0.5">{subtitle}</p>}
+          </div>
+          {headerExtra}
         </div>
       )}
       <RechartsWrapper height={height} className="relative">

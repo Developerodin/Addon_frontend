@@ -26,6 +26,9 @@ const NavigationPermissions: React.FC<NavigationPermissionsProps> = ({ navigatio
     { key: 'Production Dashboard', label: 'Production Dashboard' },
     { key: 'Vendor Dashboard', label: 'Vendor Dashboard' },
     { key: 'Yarn Dashboard', label: 'Yarn Dashboard' },
+    { key: 'Warehouse Dashboard', label: 'Warehouse Dashboard' },
+    { key: 'Sales & Order Dashboard', label: 'Sales & Order Dashboard' },
+    { key: 'Article Dashboard', label: 'Article Dashboard' },
   ]
 
   const reportSections = [
@@ -34,9 +37,11 @@ const NavigationPermissions: React.FC<NavigationPermissionsProps> = ({ navigatio
     { key: 'Vendor daily production summary', label: 'Vendor daily production summary' },
     { key: 'Advanced Planning', label: 'Advanced Planning' },
     { key: 'Needle Wise Planning', label: 'Needle Wise Planning' },
+    { key: 'Order Tracker', label: 'Order Tracker' },
     { key: 'Backlog report', label: 'Backlog report' },
     { key: 'Core Report', label: 'Core Report' },
     { key: 'Invoice Report', label: 'Vendor Report' },
+    { key: 'Sales report', label: 'Sales and order report' },
   ]
 
   const catalogSections = [

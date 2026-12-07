@@ -1,16 +1,14 @@
-"use client";
+import type { Metadata } from "next";
+import YarnReportsDashboard from "./YarnReportsDashboard";
 
-import ComingSoonDashboard from "@/shared/components/ComingSoonDashboard";
+export const metadata: Metadata = {
+  title: "Yarn Dashboard",
+  description: "KPIs, charts, and summaries for yarn demand, live inventory, stock, and analytics",
+};
 
 /**
- * Yarn dashboard stub under the Dashboard submenu (live inventory stays at /yarn-management/dashboard).
+ * Yarn Dashboard. Summarises the five Reports → Yarn screens.
  */
 export default function YarnDashboardPage() {
-  return (
-    <ComingSoonDashboard
-      title="Yarn Dashboard"
-      description="Yarn command metrics for this hub will live here. Live inventory remains under Yarn Management."
-      iconClass="ri-dashboard-line"
-    />
-  );
+  return <YarnReportsDashboard />;
 }

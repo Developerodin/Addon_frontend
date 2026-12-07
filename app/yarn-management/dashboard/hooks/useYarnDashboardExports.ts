@@ -4,11 +4,8 @@ import {
   yarnInventoryService,
   type YarnInventoryQueryParams,
 } from "../services/yarnInventoryService";
-import {
-  buildUnallocatedBoxExportRows,
-  downloadCsvFile,
-  rowsToCsv,
-} from "../utils/csvHelpers";
+import { buildUnallocatedBoxExportRows } from "../utils/csvHelpers";
+import { datedXlsxFilename, downloadXlsxRecords } from "@/shared/utils/xlsxExport";
 import { storageBucketNetKg } from "../utils/storageBucketNetKg";
 
 /**
@@ -75,10 +72,7 @@ export function useYarnDashboardExports(
         return;
       }
 
-      downloadCsvFile(
-        `yarn-inventory-${new Date().toISOString().split("T")[0]}.csv`,
-        rowsToCsv(exportData)
-      );
+      downloadXlsxRecords(datedXlsxFilename("yarn-inventory"), "Live inventory", exportData);
     } catch (err) {
       console.error("Error exporting inventory:", err);
       alert("Failed to export inventory. Please try again.");
@@ -134,10 +128,7 @@ export function useYarnDashboardExports(
 
       const tag =
         yarnNameFilter || statusFilter !== "all" ? "-filtered" : "";
-      downloadCsvFile(
-        `unallocated-yarn-report${tag}-${new Date().toISOString().split("T")[0]}.csv`,
-        rowsToCsv(rows)
-      );
+      downloadXlsxRecords(datedXlsxFilename(`unallocated-yarn-report${tag}`), "Unallocated", rows);
     } catch (err) {
       console.error("Error exporting unallocated report:", err);
       alert("Failed to export unallocated report. Please try again.");

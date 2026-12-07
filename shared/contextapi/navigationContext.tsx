@@ -8,6 +8,9 @@ export type DashboardNavPermissions = {
   'Production Dashboard': boolean;
   'Vendor Dashboard': boolean;
   'Yarn Dashboard': boolean;
+  'Warehouse Dashboard': boolean;
+  'Sales & Order Dashboard': boolean;
+  'Article Dashboard': boolean;
 };
 
 export type ReportsNavPermissions = {
@@ -19,6 +22,8 @@ export type ReportsNavPermissions = {
   'Vendor daily production summary': boolean;
   'Advanced Planning': boolean;
   'Needle Wise Planning': boolean;
+  'Order Tracker': boolean;
+  'Sales report': boolean;
 };
 
 export interface NavigationPermissions {
@@ -188,6 +193,9 @@ export const EMPTY_DASHBOARD_NAV_DEFAULTS: DashboardNavPermissions = {
   'Production Dashboard': false,
   'Vendor Dashboard': false,
   'Yarn Dashboard': false,
+  'Warehouse Dashboard': false,
+  'Sales & Order Dashboard': false,
+  'Article Dashboard': false,
 };
 
 /** Nested Dashboard flags — all on (legacy `Dashboard: true` and missing-nav fallback). */
@@ -196,6 +204,9 @@ export const ALL_DASHBOARD_NAV_DEFAULTS: DashboardNavPermissions = {
   'Production Dashboard': true,
   'Vendor Dashboard': true,
   'Yarn Dashboard': true,
+  'Warehouse Dashboard': true,
+  'Sales & Order Dashboard': true,
+  'Article Dashboard': true,
 };
 
 /**
@@ -218,6 +229,18 @@ export function mergeDashboardPermissions(
       'Production Dashboard': Boolean(r['Production Dashboard']),
       'Vendor Dashboard': Boolean(r['Vendor Dashboard']),
       'Yarn Dashboard': Boolean(r['Yarn Dashboard']),
+      'Warehouse Dashboard':
+        r['Warehouse Dashboard'] === undefined
+          ? Boolean(r['Yarn Dashboard'])
+          : Boolean(r['Warehouse Dashboard']),
+      'Sales & Order Dashboard':
+        r['Sales & Order Dashboard'] === undefined
+          ? Boolean(r['Yarn Dashboard'])
+          : Boolean(r['Sales & Order Dashboard']),
+      'Article Dashboard':
+        r['Article Dashboard'] === undefined
+          ? Boolean(r['Yarn Dashboard'])
+          : Boolean(r['Article Dashboard']),
     };
   }
   return { ...defaults };
@@ -247,6 +270,8 @@ export const EMPTY_REPORTS_NAV_DEFAULTS: ReportsNavPermissions = {
   'Vendor daily production summary': false,
   'Advanced Planning': false,
   'Needle Wise Planning': false,
+  'Order Tracker': false,
+  'Sales report': false,
 };
 
 /** Nested Reports flags — all on (legacy `Reports: true`). */
@@ -259,6 +284,8 @@ export const ALL_REPORTS_NAV_DEFAULTS: ReportsNavPermissions = {
   'Vendor daily production summary': true,
   'Advanced Planning': true,
   'Needle Wise Planning': true,
+  'Order Tracker': true,
+  'Sales report': true,
 };
 
 /**
@@ -281,6 +308,8 @@ export function inferReportsFromParents(
       Boolean(partial?.['Vendor PO']?.['Secondary Checking']) || productionOrders,
     'Advanced Planning': knittingFloor,
     'Needle Wise Planning': knittingFloor,
+    'Order Tracker': productionOrders,
+    'Sales report': Boolean(partial?.Sales?.['All Sales']),
   };
 }
 
@@ -314,6 +343,14 @@ export function mergeReportsPermissions(
           : Boolean(r['Vendor daily production summary']),
       'Advanced Planning': Boolean(r['Advanced Planning']),
       'Needle Wise Planning': Boolean(r['Needle Wise Planning']),
+      'Order Tracker':
+        r['Order Tracker'] === undefined
+          ? Boolean(r['Production order summary'])
+          : Boolean(r['Order Tracker']),
+      'Sales report':
+        r['Sales report'] === undefined
+          ? Boolean(inferred?.['Sales report'])
+          : Boolean(r['Sales report']),
     };
   }
   return { ...(inferred ?? defaults) };
@@ -553,7 +590,7 @@ export const EMPTY_YARN_ISSUE_NAV_DEFAULTS = defaultPermissions['Yarn Management
 const NAVIGATION_CACHE_KEY = 'navigationPermissions';
 const NAVIGATION_CACHE_VERSION_KEY = 'navigationPermissionsVersion';
 /** Bump when permission semantics change (e.g. Help & Support opt-in). */
-const NAVIGATION_CACHE_VERSION = '8';
+const NAVIGATION_CACHE_VERSION = '10';
 
 interface NavigationProviderProps {
   children: ReactNode;
@@ -668,7 +705,15 @@ export const NavigationProvider: React.FC<NavigationProviderProps> = ({ children
     }
 
     if (path === '/reports') {
-      return hasAnyReportsAccess(permissions.Reports);
+      if (hasAnyReportsAccess(permissions.Reports)) return true;
+      const warehouse = permissions['Warehouse Management'];
+      if (warehouse && typeof warehouse === 'object' && warehouse.Reports === true) return true;
+      const yarn = permissions['Yarn Management'];
+      return Boolean(
+        yarn &&
+          typeof yarn === 'object' &&
+          (yarn['Analytics & reports'] === true || yarn.Dashboard === true)
+      );
     }
 
     // Special handling for Vendor PO main menu - show if any Vendor PO permission is true
@@ -874,6 +919,17 @@ export const NavigationProvider: React.FC<NavigationProviderProps> = ({ children
     }
 
     if (parent === '/reports') {
+      if (child === 'Yarn Demand') {
+        const yarn = permissions['Yarn Management'];
+        return Boolean(
+          yarn &&
+            typeof yarn === 'object' &&
+            (yarn.Dashboard === true || yarn['Analytics & reports'] === true)
+        );
+      }
+      if (child === 'Article reports') {
+        return hasAnyReportsAccess(permissions.Reports);
+      }
       const reportsRaw = permissions.Reports as unknown as boolean | ReportsNavPermissions;
       if (reportsRaw === true) return true;
       if (reportsRaw && typeof reportsRaw === 'object') {

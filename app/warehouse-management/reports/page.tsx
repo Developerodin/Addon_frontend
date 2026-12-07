@@ -1,126 +1,87 @@
 "use client";
 
-import React, { useState, useMemo } from 'react';
-import Seo from '@/shared/layout-components/seo/seo';
-import DailyStockFlowReport from './components/DailyStockFlowReport';
-import OrderFulfilmentReport from './components/OrderFulfilmentReport';
-import RackUtilizationReport from './components/RackUtilizationReport';
-import ShrinkageAuditLogs from './components/ShrinkageAuditLogs';
-import {
-  generateDummyStockFlow,
-  generateDummyOrderFulfilment,
-  generateDummyRackUtilization,
-  generateDummyShrinkage,
-  generateDummyAuditLogs
-} from './dummyData';
+import React, { Suspense } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import Seo from "@/shared/layout-components/seo/seo";
+import InwardReport from "./components/InwardReport";
+import OrderFulfilmentReport from "./components/OrderFulfilmentReport";
+import ReturnReport from "./components/ReturnReport";
+import WarehouseStockReport from "./components/WarehouseStockReport";
 
-type ReportTab = 'stock-flow' | 'order-fulfilment' | 'rack-utilization' | 'shrinkage-audit';
+type ReportTab = "warehouse-stock" | "inward" | "order-fulfilment" | "returns";
 
-const ReportsPage = () => {
-  const [activeTab, setActiveTab] = useState<ReportTab>('stock-flow');
+const REPORT_TABS: Array<{ key: ReportTab; label: string }> = [
+  { key: "warehouse-stock", label: "Warehouse stock" },
+  { key: "inward", label: "Inward report" },
+  { key: "order-fulfilment", label: "Order fulfilment report" },
+  { key: "returns", label: "Return report" },
+];
 
-  // Generate dummy data
-  const stockFlowData = useMemo(() => generateDummyStockFlow(30), []);
-  const orderFulfilmentData = useMemo(() => generateDummyOrderFulfilment(30), []);
-  const rackUtilizationData = useMemo(() => generateDummyRackUtilization(), []);
-  const shrinkageData = useMemo(() => generateDummyShrinkage(30), []);
-  const auditLogsData = useMemo(() => generateDummyAuditLogs(30), []);
+/**
+ * Reads the warehouse report tab from the URL.
+ * @param value - `tab` query value
+ */
+function resolveReportTab(value: string | null): ReportTab {
+  if (value && REPORT_TABS.some((tab) => tab.key === value)) return value as ReportTab;
+  return "warehouse-stock";
+}
 
-  const tabs: Array<{ key: ReportTab; label: string; icon: string; description: string }> = [
-    {
-      key: 'stock-flow',
-      label: 'Daily Stock Flow',
-      icon: 'ri-exchange-line',
-      description: 'Track stock movements in and out'
-    },
-    {
-      key: 'order-fulfilment',
-      label: 'Order Fulfilment',
-      icon: 'ri-checkbox-circle-line',
-      description: 'Monitor order fulfillment metrics'
-    },
-    {
-      key: 'rack-utilization',
-      label: 'Rack Utilization',
-      icon: 'ri-stack-line',
-      description: 'Analyze rack space usage'
-    },
-    {
-      key: 'shrinkage-audit',
-      label: 'Shrinkage & Audit',
-      icon: 'ri-file-list-3-line',
-      description: 'View shrinkage records and audit logs'
-    }
-  ];
+/**
+ * Reports → Warehouse. Four live reports, one tab per sidebar link.
+ */
+function ReportsPageInner() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const activeTab = resolveReportTab(searchParams.get("tab"));
+
+  /**
+   * Switches the visible report and keeps the sidebar URL in sync.
+   * @param tab - Report tab to open
+   */
+  const setActiveTab = (tab: ReportTab) => {
+    router.replace(`/warehouse-management/reports?tab=${tab}`, { scroll: false });
+  };
 
   return (
-    <div className="main-content">
-      <Seo title="Warehouse Reports & Analytics" />
-      
-      <div className="grid grid-cols-12 gap-6">
-        <div className="col-span-12">
-          {/* Page Header */}
-          <div className="box !bg-transparent border-0 shadow-none">
-            <div className="box-header">
-              <h1 className="box-title text-2xl font-semibold">Reports & Analytics</h1>
-              <p className="text-gray-600 mt-2">
-                Track performance and operations with comprehensive warehouse reports.
-              </p>
-            </div>
-          </div>
-
-          {/* Tabs */}
-          <div className="box">
-            <div className="box-body p-0">
-              <div className="border-b border-gray-200">
-                <nav className="flex flex-wrap" aria-label="Tabs">
-                  {tabs.map((tab) => (
-                    <button
-                      key={tab.key}
-                      onClick={() => setActiveTab(tab.key)}
-                      className={`flex-1 min-w-[200px] px-6 py-4 text-center border-b-2 font-medium text-sm transition-colors ${
-                        activeTab === tab.key
-                          ? 'border-primary text-primary bg-primary/5'
-                          : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300 hover:bg-gray-50'
-                      }`}
-                    >
-                      <div className="flex flex-col items-center gap-2">
-                        <i className={`${tab.icon} text-xl`}></i>
-                        <div>
-                          <div className="font-semibold">{tab.label}</div>
-                          <div className="text-xs text-gray-500">{tab.description}</div>
-                        </div>
-                      </div>
-                    </button>
-                  ))}
-                </nav>
-              </div>
-            </div>
-          </div>
-
-          {/* Tab Content */}
-          <div className="mt-6">
-            {activeTab === 'stock-flow' && (
-              <DailyStockFlowReport records={stockFlowData} />
-            )}
-            {activeTab === 'order-fulfilment' && (
-              <OrderFulfilmentReport metrics={orderFulfilmentData} />
-            )}
-            {activeTab === 'rack-utilization' && (
-              <RackUtilizationReport data={rackUtilizationData} />
-            )}
-            {activeTab === 'shrinkage-audit' && (
-              <ShrinkageAuditLogs
-                shrinkageRecords={shrinkageData}
-                auditLogs={auditLogsData}
-              />
-            )}
-          </div>
-        </div>
+    <div className="main-content !p-[10px]">
+      <Seo title="Warehouse reports" />
+      <div className="bg-white shadow-sm border border-gray-100 overflow-hidden">
+        <nav className="flex flex-wrap border-b border-gray-200" aria-label="Warehouse reports">
+          {REPORT_TABS.map((tab) => (
+            <button
+              key={tab.key}
+              type="button"
+              onClick={() => setActiveTab(tab.key)}
+              className={`px-4 py-3 text-[12px] font-bold border-b-2 ${
+                activeTab === tab.key
+                  ? "border-purple-600 text-purple-700"
+                  : "border-transparent text-gray-500 hover:text-gray-800"
+              }`}
+              aria-current={activeTab === tab.key ? "page" : undefined}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </nav>
+        {activeTab === "warehouse-stock" ? <WarehouseStockReport /> : null}
+        {activeTab === "inward" ? <InwardReport /> : null}
+        {activeTab === "order-fulfilment" ? <OrderFulfilmentReport /> : null}
+        {activeTab === "returns" ? <ReturnReport /> : null}
       </div>
     </div>
   );
-};
+}
 
-export default ReportsPage;
-
+export default function ReportsPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="main-content !p-[10px] text-[12px] text-gray-500" role="status">
+          Loading warehouse reports…
+        </div>
+      }
+    >
+      <ReportsPageInner />
+    </Suspense>
+  );
+}

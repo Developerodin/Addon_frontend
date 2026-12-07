@@ -9,6 +9,9 @@ export interface NavigationPermissions {
     'Production Dashboard': boolean;
     'Vendor Dashboard': boolean;
     'Yarn Dashboard': boolean;
+    'Warehouse Dashboard': boolean;
+    'Sales & Order Dashboard': boolean;
+    'Article Dashboard': boolean;
   };
   Reports: {
     'Invoice Report': boolean;
@@ -19,6 +22,8 @@ export interface NavigationPermissions {
     'Vendor daily production summary': boolean;
     'Advanced Planning': boolean;
     'Needle Wise Planning': boolean;
+    'Order Tracker': boolean;
+    'Sales report': boolean;
   };
   Catalog: {
     Items: boolean;

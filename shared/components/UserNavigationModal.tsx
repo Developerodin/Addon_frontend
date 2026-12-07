@@ -153,6 +153,9 @@ const UserNavigationModal: React.FC<UserNavigationModalProps> = ({
                     'Production Dashboard',
                     'Vendor Dashboard',
                     'Yarn Dashboard',
+                    'Warehouse Dashboard',
+                    'Sales & Order Dashboard',
+                    'Article Dashboard',
                   ])
                 }
               >
@@ -165,6 +168,9 @@ const UserNavigationModal: React.FC<UserNavigationModalProps> = ({
                 { key: 'Production Dashboard', label: 'Production Dashboard' },
                 { key: 'Vendor Dashboard', label: 'Vendor Dashboard' },
                 { key: 'Yarn Dashboard', label: 'Yarn Dashboard' },
+                { key: 'Warehouse Dashboard', label: 'Warehouse Dashboard' },
+                { key: 'Sales & Order Dashboard', label: 'Sales & Order Dashboard' },
+                { key: 'Article Dashboard', label: 'Article Dashboard' },
               ].map((subsection) => (
                 <label key={subsection.key} className="flex items-center">
                   <input
@@ -193,9 +199,11 @@ const UserNavigationModal: React.FC<UserNavigationModalProps> = ({
                     'Vendor daily production summary',
                     'Advanced Planning',
                     'Needle Wise Planning',
+                    'Order Tracker',
                     'Backlog report',
                     'Core Report',
                     'Invoice Report',
+                    'Sales report',
                   ])
                 }
               >
@@ -209,9 +217,11 @@ const UserNavigationModal: React.FC<UserNavigationModalProps> = ({
                 { key: 'Vendor daily production summary', label: 'Vendor daily production summary' },
                 { key: 'Advanced Planning', label: 'Advanced Planning' },
                 { key: 'Needle Wise Planning', label: 'Needle Wise Planning' },
+                { key: 'Order Tracker', label: 'Order Tracker' },
                 { key: 'Backlog report', label: 'Backlog report' },
                 { key: 'Core Report', label: 'Core Report' },
                 { key: 'Invoice Report', label: 'Vendor Report' },
+                { key: 'Sales report', label: 'Sales and order report' },
               ].map((subsection) => (
                 <label key={subsection.key} className="flex items-center">
                   <input

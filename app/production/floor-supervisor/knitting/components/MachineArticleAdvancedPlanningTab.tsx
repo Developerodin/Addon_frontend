@@ -23,6 +23,7 @@ import {
   toPlanSlot,
   type AdvancedPlanningRow,
 } from "../utils/machinePlanningHelpers";
+import { downloadAdvancedPlanningExcel } from "../utils/advancedPlanningExport";
 
 interface ProductCatalogInfo {
   Type?: string;
@@ -191,6 +192,21 @@ export default function MachineArticleAdvancedPlanningTab({
       <div className="flex items-center justify-between mb-3">
         <h3 className="text-[12px] font-bold text-gray-800">Advanced Planning</h3>
         <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              if (rows.length === 0) {
+                toast.error("No machines to export");
+                return;
+              }
+              downloadAdvancedPlanningExcel(rows, maxOtherPlans);
+            }}
+            disabled={rows.length === 0}
+            aria-label="Export advanced planning to Excel"
+            className="flex items-center gap-1.5 px-3 py-1.5 bg-purple-600 text-white text-[11px] font-bold rounded hover:bg-purple-700 disabled:opacity-40"
+          >
+            Export Excel
+          </button>
           <button
             type="button"
             onClick={handlePrint}

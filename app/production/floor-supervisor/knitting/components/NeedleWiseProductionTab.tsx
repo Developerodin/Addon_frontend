@@ -17,6 +17,7 @@ import {
   type NeedleWiseReport,
 } from "../utils/needleWiseProduction";
 import { printNeedleWiseTable } from "../utils/needleWisePrint";
+import { downloadNeedleWiseExcel } from "../utils/needleWiseExport";
 import { useNeedleWiseData } from "../hooks/useNeedleWiseData";
 import NeedleWiseReconciliation from "./NeedleWiseReconciliation";
 
@@ -189,6 +190,21 @@ export default function NeedleWiseProductionTab({ refreshTrigger }: NeedleWisePr
             Pieces one machine is expected to knit per day. Used to calculate the number of days column.
           </span>
 
+          <button
+            type="button"
+            onClick={() => {
+              if (report.rows.length === 0) {
+                toast.error("No needle rows to export");
+                return;
+              }
+              downloadNeedleWiseExcel(report, dailyRate);
+            }}
+            disabled={report.rows.length === 0}
+            aria-label="Export needle wise planning to Excel"
+            className="flex items-center gap-1.5 px-3 py-1.5 bg-purple-600 text-white text-[11px] font-bold rounded hover:bg-purple-700 disabled:opacity-40"
+          >
+            Export Excel
+          </button>
           <button
             type="button"
             onClick={handlePrint}

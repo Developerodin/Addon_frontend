@@ -231,7 +231,7 @@ export default function DailyProductionSummaryTab({
             downloadDailyProductionSummaryCsv(report, csvFilePrefix);
           }}
           disabled={pending || rows.length === 0}
-          ariaLabel={downloadAriaLabel}
+          ariaLabel={downloadAriaLabel.replace("CSV", "Excel")}
         />
       </div>
 

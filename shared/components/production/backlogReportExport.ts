@@ -1,14 +1,5 @@
 import type { BacklogReportDateRow, BacklogReportFloorColumn } from "@/shared/services/productionService";
-
-/**
- * Escapes a CSV cell (quotes values that contain commas, quotes, or newlines).
- * @param value Cell value
- */
-function csvCell(value: string | number): string {
-  const s = String(value ?? "");
-  if (/[",\n]/.test(s)) return `"${s.replace(/"/g, '""')}"`;
-  return s;
-}
+import { datedXlsxFilename, downloadXlsxAoa } from "@/shared/utils/xlsxExport";
 
 /**
  * Formats an ISO date key as M/D/YYYY.
@@ -56,7 +47,7 @@ function combinedCsv(
 }
 
 /**
- * Downloads the date × floor backlog matrix as an Excel-compatible CSV.
+ * Downloads the date × floor backlog matrix as an .xlsx workbook.
  * Pending columns stay as-is; today also writes Floor (upcoming) columns.
  * @param year Selected year
  * @param month Selected month 1–12
@@ -92,16 +83,9 @@ export function downloadBacklogReportCsv(
     combinedCsv(row, row.total, row.upcomingTotal),
   ]);
 
-  const csvContent = [headers.map(csvCell).join(","), ...body.map((r) => r.map(csvCell).join(","))].join(
-    "\n"
+  downloadXlsxAoa(
+    datedXlsxFilename(`production-backlog-report-${year}${String(month).padStart(2, "0")}-asof-${asOfDate}`),
+    "Backlog",
+    [headers, ...body],
   );
-  const blob = new Blob([`\uFEFF${csvContent}`], { type: "text/csv;charset=utf-8;" });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = `production-backlog-report-${year}${String(month).padStart(2, "0")}-asof-${asOfDate}.csv`;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  URL.revokeObjectURL(url);
 }

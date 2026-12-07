@@ -29,6 +29,8 @@ interface AreaChartCardProps {
   height?: number;
   title?: string;
   subtitle?: string;
+  /** Sits on the right of the title, for an info button. */
+  headerExtra?: React.ReactNode;
   showGrid?: boolean;
   showLegend?: boolean;
   stacked?: boolean;
@@ -49,6 +51,7 @@ const AreaChartCard: React.FC<AreaChartCardProps> = ({
   height = 300,
   title,
   subtitle,
+  headerExtra,
   showGrid = true,
   showLegend = true,
   stacked = false,
@@ -66,7 +69,10 @@ const AreaChartCard: React.FC<AreaChartCardProps> = ({
   if (chartData.length === 0) {
     return (
       <div className={`bg-white rounded-lg border border-gray-200 p-4 ${className}`}>
-        {title && <h3 className="text-sm font-semibold text-gray-800 mb-1">{title}</h3>}
+        <div className="mb-1 flex items-start justify-between gap-2">
+          {title && <h3 className="text-sm font-semibold text-gray-800">{title}</h3>}
+          {headerExtra}
+        </div>
         <div className="flex items-center justify-center h-48 text-gray-400">
           <span className="text-sm">No data available</span>
         </div>
@@ -77,9 +83,12 @@ const AreaChartCard: React.FC<AreaChartCardProps> = ({
   return (
     <div className={`bg-white rounded-lg border border-gray-200 ${className}`}>
       {(title || subtitle) && (
-        <div className="px-4 pt-4 pb-2">
-          {title && <h3 className="text-sm font-semibold text-gray-800">{title}</h3>}
-          {subtitle && <p className="text-xs text-gray-500 mt-0.5">{subtitle}</p>}
+        <div className="flex items-start justify-between gap-2 px-4 pt-4 pb-2">
+          <div>
+            {title && <h3 className="text-sm font-semibold text-gray-800">{title}</h3>}
+            {subtitle && <p className="text-xs text-gray-500 mt-0.5">{subtitle}</p>}
+          </div>
+          {headerExtra}
         </div>
       )}
       <RechartsWrapper height={height} className="px-2 pb-4">

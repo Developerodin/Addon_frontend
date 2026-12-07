@@ -1,16 +1,14 @@
-"use client";
+import type { Metadata } from "next";
+import VendorReportsDashboard from "./VendorReportsDashboard";
 
-import ComingSoonDashboard from "@/shared/components/ComingSoonDashboard";
+export const metadata: Metadata = {
+  title: "Vendor Dashboard",
+  description: "KPIs, charts, and summaries for the vendor daily production summary and Vendor Report",
+};
 
 /**
- * Vendor dashboard stub until the CEO vendor command dashboard ships.
+ * Vendor Dashboard. Summarises the two Reports → Vendor screens.
  */
 export default function VendorDashboardPage() {
-  return (
-    <ComingSoonDashboard
-      title="Vendor Dashboard"
-      description="Vendor PO value, quality (M1–M4), aging, and OTIF will live here. This view is not available yet."
-      iconClass="ri-truck-line"
-    />
-  );
+  return <VendorReportsDashboard />;
 }

@@ -227,7 +227,7 @@ export default function BacklogReportTab({
             );
           }}
           disabled={pending || visibleRows.length === 0}
-          ariaLabel="Download backlog report as CSV"
+          ariaLabel="Download backlog report as Excel"
         />
       </div>
 

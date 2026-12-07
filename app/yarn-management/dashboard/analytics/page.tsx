@@ -15,6 +15,7 @@ import {
 } from "../services/yarnInventoryService";
 import type { YarnPoStatus } from "./yarnPoStatuses";
 import { YarnAnalyticsToolbar } from "./components/YarnAnalyticsToolbar";
+import { downloadActiveAnalyticsExcel } from "./yarnAnalyticsExport";
 import { YarnAnalyticsKpiSection } from "./components/YarnAnalyticsKpiSection";
 import { YarnPoAnalyticsCharts } from "./components/YarnPoAnalyticsCharts";
 import {
@@ -332,6 +333,26 @@ function YarnAnalyticsPageContent() {
               onChange={(e) => setEndDate(e.target.value)}
               aria-label="Analytics end date"
             />
+            <button
+              type="button"
+              onClick={() => {
+                try {
+                  downloadActiveAnalyticsExcel({
+                    tab: activeTab,
+                    analytics,
+                    yarnName: selectedYarn?.label ?? "",
+                    transactions: txnAnalytics,
+                    closing: closingTrend,
+                  });
+                } catch (error: unknown) {
+                  toast.error(error instanceof Error ? error.message : "Failed to export");
+                }
+              }}
+              className="h-8 px-3 text-[11px] font-bold rounded bg-purple-600 text-white hover:bg-purple-700"
+              aria-label="Export analytics to Excel"
+            >
+              Export Excel
+            </button>
             <button
               type="button"
               onClick={() => void handleRefresh()}

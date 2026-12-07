@@ -1,400 +1,200 @@
 "use client";
 
-import React, { useState, useMemo } from 'react';
-import SafeChart from '@/shared/components/SafeChart';
-import { OrderFulfilmentMetrics, ReportFilters } from '../types';
+import React, { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  WAREHOUSE_ORDER_FLOW_STATUSES,
+  warehouseOrderFlowStatusLabel,
+  whmsWarehouseOrders,
+  type WarehouseClientType,
+  type WarehouseOrder,
+  type WarehouseOrderFlowStatus,
+} from "@/shared/services/whmsWarehouseOrderService";
+import { downloadOrderFulfilmentExcel } from "../warehouseReportExport";
+import { collectWhmsPages, dayBound, daysAgo, localIsoDate, WHMS_REPORT_PAGE_LIMIT } from "../warehouseReportLoad";
+import { REPORT_FIELD, REPORT_LABEL, REPORT_TD, ReportSelect, ReportStats, ReportTable, formatQty, matchesQuery, pageSlice } from "./reportUi";
+import { fulfilmentBucket, fulfilmentLabel, orderQty } from "./warehouseReportRows";
 
-interface OrderFulfilmentReportProps {
-  metrics: OrderFulfilmentMetrics[];
-}
+/**
+ * Warehouse order pipeline for a date range: pending, fulfilled, and cancelled.
+ */
+export default function OrderFulfilmentReport() {
+  const [dateFrom, setDateFrom] = useState(() => daysAgo(180));
+  const [dateTo, setDateTo] = useState(() => localIsoDate(new Date()));
+  const [clientType, setClientType] = useState<"" | WarehouseClientType>("");
+  const [flowStatus, setFlowStatus] = useState<"" | WarehouseOrderFlowStatus>("");
+  const [search, setSearch] = useState("");
+  const [rows, setRows] = useState<WarehouseOrder[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [truncated, setTruncated] = useState(false);
+  const [page, setPage] = useState(1);
 
-const OrderFulfilmentReport: React.FC<OrderFulfilmentReportProps> = ({ metrics }) => {
-  const [dateRange, setDateRange] = useState<{ from: string; to: string }>({
-    from: new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
-    to: new Date().toISOString().split('T')[0]
-  });
-
-  // Filter metrics
-  const filteredMetrics = useMemo(() => {
-    return metrics.filter(m => {
-      if (dateRange.from && m.date < dateRange.from) return false;
-      if (dateRange.to && m.date > dateRange.to) return false;
-      return true;
-    });
-  }, [metrics, dateRange]);
-
-  // Calculate aggregated stats
-  const aggregatedStats = useMemo(() => {
-    const total = filteredMetrics.reduce((acc, m) => ({
-      totalOrders: acc.totalOrders + m.totalOrders,
-      fulfilledOrders: acc.fulfilledOrders + m.fulfilledOrders,
-      pendingOrders: acc.pendingOrders + m.pendingOrders,
-      cancelledOrders: acc.cancelledOrders + m.cancelledOrders,
-      totalValue: acc.totalValue + m.totalValue,
-      totalFulfillmentTime: acc.totalFulfillmentTime + (m.avgFulfillmentTime * m.fulfilledOrders),
-      totalOnTime: acc.totalOnTime + (m.onTimeDeliveryRate * m.fulfilledOrders),
-      totalFulfilled: acc.totalFulfilled + m.fulfilledOrders
-    }), {
-      totalOrders: 0,
-      fulfilledOrders: 0,
-      pendingOrders: 0,
-      cancelledOrders: 0,
-      totalValue: 0,
-      totalFulfillmentTime: 0,
-      totalOnTime: 0,
-      totalFulfilled: 0
-    });
-
-    const avgFulfillmentTime = total.totalFulfilled > 0
-      ? total.totalFulfillmentTime / total.totalFulfilled
-      : 0;
-    const onTimeRate = total.totalFulfilled > 0
-      ? total.totalOnTime / total.totalFulfilled
-      : 0;
-    const fulfillmentRate = total.totalOrders > 0
-      ? (total.fulfilledOrders / total.totalOrders) * 100
-      : 0;
-
-    return {
-      ...total,
-      avgFulfillmentTime: Math.round(avgFulfillmentTime * 10) / 10,
-      onTimeRate: Math.round(onTimeRate * 10) / 10,
-      fulfillmentRate: Math.round(fulfillmentRate * 10) / 10
-    };
-  }, [filteredMetrics]);
-
-  // Chart data
-  const chartData = useMemo(() => {
-    const sorted = [...filteredMetrics].sort((a, b) => a.date.localeCompare(b.date));
-    return {
-      dates: sorted.map(m => m.date),
-      totalOrders: sorted.map(m => m.totalOrders),
-      fulfilledOrders: sorted.map(m => m.fulfilledOrders),
-      pendingOrders: sorted.map(m => m.pendingOrders),
-      fulfillmentRate: sorted.map(m => m.fulfillmentRate),
-      onTimeRate: sorted.map(m => m.onTimeDeliveryRate)
-    };
-  }, [filteredMetrics]);
-
-  // Channel distribution
-  const channelData = useMemo(() => {
-    const total = filteredMetrics.reduce((acc, m) => ({
-      online: acc.online + m.byChannel.online,
-      offline: acc.offline + m.byChannel.offline,
-      wholesale: acc.wholesale + m.byChannel.wholesale
-    }), { online: 0, offline: 0, wholesale: 0 });
-
-    const totalOrders = total.online + total.offline + total.wholesale;
-    return {
-      labels: ['Online', 'Offline', 'Wholesale'],
-      series: totalOrders > 0
-        ? [
-            (total.online / totalOrders) * 100,
-            (total.offline / totalOrders) * 100,
-            (total.wholesale / totalOrders) * 100
-          ]
-        : [0, 0, 0],
-      counts: [total.online, total.offline, total.wholesale]
-    };
-  }, [filteredMetrics]);
-
-  // Chart options
-  const trendChartOptions = {
-    chart: {
-      type: 'line',
-      toolbar: { show: false },
-      zoom: { enabled: true }
-    },
-    stroke: {
-      curve: 'smooth',
-      width: 3
-    },
-    markers: {
-      size: 4
-    },
-    xaxis: {
-      categories: chartData.dates,
-      labels: {
-        rotate: -45,
-        style: { fontSize: '11px' }
-      }
-    },
-    yaxis: {
-      title: { text: 'Number of Orders' }
-    },
-    legend: {
-      position: 'top'
-    },
-    colors: ['#008FFB', '#00E396', '#FFB020', '#FF4560'],
-    tooltip: {
-      shared: true,
-      intersect: false
+  const load = useCallback(async (
+    from: string,
+    to: string,
+    status: "" | WarehouseOrderFlowStatus,
+    type: "" | WarehouseClientType,
+  ) => {
+    if (!from || !to || from > to) {
+      setError("From date has to be on or before the to date.");
+      return;
     }
-  };
-
-  const trendChartSeries = [
-    { name: 'Total Orders', data: chartData.totalOrders },
-    { name: 'Fulfilled', data: chartData.fulfilledOrders },
-    { name: 'Pending', data: chartData.pendingOrders }
-  ];
-
-  const rateChartOptions = {
-    chart: {
-      type: 'line',
-      toolbar: { show: false },
-      zoom: { enabled: true }
-    },
-    stroke: {
-      curve: 'smooth',
-      width: 3
-    },
-    markers: {
-      size: 4
-    },
-    xaxis: {
-      categories: chartData.dates,
-      labels: {
-        rotate: -45,
-        style: { fontSize: '11px' }
-      }
-    },
-    yaxis: {
-      title: { text: 'Percentage (%)' },
-      min: 0,
-      max: 100
-    },
-    legend: {
-      position: 'top'
-    },
-    colors: ['#00E396', '#008FFB'],
-    tooltip: {
-      shared: true,
-      intersect: false
+    setLoading(true);
+    setError("");
+    try {
+      const pageResult = await collectWhmsPages((pageNumber) =>
+        whmsWarehouseOrders.list({
+          dateFrom: dayBound(from, false),
+          dateTo: dayBound(to, true),
+          ...(status ? { flowStatus: status } : {}),
+          ...(type ? { clientType: type } : {}),
+          page: pageNumber,
+          limit: WHMS_REPORT_PAGE_LIMIT,
+          sortBy: "date:desc",
+        }),
+      );
+      setRows(pageResult.rows);
+      setTruncated(pageResult.truncated);
+      setPage(1);
+    } catch (err) {
+      setRows([]);
+      setError(err instanceof Error ? err.message : "Failed to load the order fulfilment report");
+    } finally {
+      setLoading(false);
     }
-  };
+  }, []);
 
-  const rateChartSeries = [
-    { name: 'Fulfillment Rate', data: chartData.fulfillmentRate },
-    { name: 'On-Time Delivery Rate', data: chartData.onTimeRate }
-  ];
+  useEffect(() => {
+    void load(dateFrom, dateTo, "", "");
+  }, [load]);
 
-  const channelChartOptions = {
-    chart: {
-      type: 'donut',
-      toolbar: { show: false }
-    },
-    labels: channelData.labels,
-    colors: ['#008FFB', '#00E396', '#FFB020'],
-    legend: {
-      position: 'bottom'
-    },
-    dataLabels: {
-      enabled: true,
-      formatter: (val: number) => `${Math.round(val)}%`
-    }
-  };
+  const filtered = useMemo(
+    () =>
+      rows.filter((row) =>
+        matchesQuery(search, [row.orderNumber, row.addonOrderId, row.clientName, row.clientType, fulfilmentLabel(row), row.dispatch?.courierName, row.dispatch?.trackingNumber]),
+      ),
+    [rows, search],
+  );
+
+  useEffect(() => {
+    setPage(1);
+  }, [search]);
+
+  const totals = useMemo(() => {
+    return filtered.reduce(
+      (sum, row) => {
+        const bucket = fulfilmentBucket(row);
+        return {
+          qty: sum.qty + orderQty(row),
+          fulfilled: sum.fulfilled + (bucket === "fulfilled" ? 1 : 0),
+          pending: sum.pending + (bucket === "pending" ? 1 : 0),
+          cancelled: sum.cancelled + (bucket === "cancelled" ? 1 : 0),
+        };
+      },
+      { qty: 0, fulfilled: 0, pending: 0, cancelled: 0 },
+    );
+  }, [filtered]);
+
+  const visible = pageSlice(filtered, page, 25);
 
   return (
-    <div className="space-y-6">
-      {/* Filters */}
-      <div className="box">
-        <div className="box-header">
-          <h3 className="box-title">Filters</h3>
+    <div className="px-[10px] py-[10px] space-y-3">
+      <header className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-[15px] font-bold text-gray-900">Order fulfilment report</h1>
+          <p className="text-[11px] text-gray-500">Warehouse orders by pipeline stage. Fulfilled means dispatched, partial, pickup, or delivered.</p>
         </div>
-        <div className="box-body">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div>
-              <label className="form-label">Date From</label>
-              <input
-                type="date"
-                className="form-control"
-                value={dateRange.from}
-                onChange={(e) => setDateRange({ ...dateRange, from: e.target.value })}
-              />
-            </div>
-            <div>
-              <label className="form-label">Date To</label>
-              <input
-                type="date"
-                className="form-control"
-                value={dateRange.to}
-                onChange={(e) => setDateRange({ ...dateRange, to: e.target.value })}
-              />
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Stats Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-        <div className="box">
-          <div className="box-body">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm text-gray-600">Total Orders</p>
-                <p className="text-2xl font-bold text-blue-600 mt-1">{aggregatedStats.totalOrders.toLocaleString()}</p>
-              </div>
-              <i className="ri-file-list-line text-3xl text-blue-500"></i>
-            </div>
-          </div>
-        </div>
-        <div className="box">
-          <div className="box-body">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm text-gray-600">Fulfillment Rate</p>
-                <p className="text-2xl font-bold text-green-600 mt-1">{aggregatedStats.fulfillmentRate.toFixed(1)}%</p>
-              </div>
-              <i className="ri-checkbox-circle-line text-3xl text-green-500"></i>
-            </div>
-          </div>
-        </div>
-        <div className="box">
-          <div className="box-body">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm text-gray-600">Avg Fulfillment Time</p>
-                <p className="text-2xl font-bold text-purple-600 mt-1">{aggregatedStats.avgFulfillmentTime.toFixed(1)}h</p>
-              </div>
-              <i className="ri-time-line text-3xl text-purple-500"></i>
-            </div>
-          </div>
-        </div>
-        <div className="box">
-          <div className="box-body">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm text-gray-600">On-Time Delivery</p>
-                <p className="text-2xl font-bold text-orange-600 mt-1">{aggregatedStats.onTimeRate.toFixed(1)}%</p>
-              </div>
-              <i className="ri-truck-line text-3xl text-orange-500"></i>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Charts */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <div className="box">
-          <div className="box-header">
-            <h3 className="box-title">Order Trends</h3>
-          </div>
-          <div className="box-body">
-            <SafeChart
-              type="line"
-              height={350}
-              series={trendChartSeries}
-              options={trendChartOptions}
-              chartTitle="Order Trends"
-            />
-          </div>
-        </div>
-
-        <div className="box">
-          <div className="box-header">
-            <h3 className="box-title">Performance Rates</h3>
-          </div>
-          <div className="box-body">
-            <SafeChart
-              type="line"
-              height={350}
-              series={rateChartSeries}
-              options={rateChartOptions}
-              chartTitle="Performance Rates"
-            />
-          </div>
-        </div>
-      </div>
-
-      {/* Channel Distribution */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <div className="box">
-          <div className="box-header">
-            <h3 className="box-title">Orders by Channel</h3>
-          </div>
-          <div className="box-body">
-            <SafeChart
-              type="donut"
-              height={350}
-              series={channelData.series}
-              options={channelChartOptions}
-              chartTitle="Channel Distribution"
-            />
-          </div>
-        </div>
-
-        <div className="box">
-          <div className="box-header">
-            <h3 className="box-title">Channel Statistics</h3>
-          </div>
-          <div className="box-body">
-            <div className="space-y-4">
-              {channelData.labels.map((label, index) => (
-                <div key={label} className="p-4 bg-gray-50 rounded-lg">
-                  <div className="flex items-center justify-between mb-2">
-                    <span className="text-sm font-medium text-gray-900">{label}</span>
-                    <span className="text-lg font-bold text-gray-900">
-                      {channelData.counts[index].toLocaleString()}
-                    </span>
-                  </div>
-                  <div className="w-full bg-gray-200 rounded-full h-2">
-                    <div
-                      className="h-2 rounded-full"
-                      style={{
-                        width: `${channelData.series[index]}%`,
-                        backgroundColor: channelChartOptions.colors[index]
-                      }}
-                    ></div>
-                  </div>
-                  <div className="text-xs text-gray-500 mt-1">
-                    {channelData.series[index].toFixed(1)}% of total orders
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Daily Metrics Table */}
-      <div className="box">
-        <div className="box-header">
-          <h3 className="box-title">Daily Fulfillment Metrics</h3>
-        </div>
-        <div className="box-body">
-          <div className="overflow-x-auto">
-            <table className="min-w-full divide-y divide-gray-200">
-              <thead className="bg-gray-50">
-                <tr>
-                  <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Date</th>
-                  <th className="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase">Total</th>
-                  <th className="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase">Fulfilled</th>
-                  <th className="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase">Pending</th>
-                  <th className="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase">Rate</th>
-                  <th className="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase">Avg Time</th>
-                  <th className="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase">Value</th>
-                </tr>
-              </thead>
-              <tbody className="bg-white divide-y divide-gray-200">
-                {filteredMetrics.slice(0, 30).map((metric) => (
-                  <tr key={metric.date} className="hover:bg-gray-50">
-                    <td className="px-4 py-3 text-sm text-gray-900">{metric.date}</td>
-                    <td className="px-4 py-3 text-sm text-right">{metric.totalOrders}</td>
-                    <td className="px-4 py-3 text-sm text-right text-green-600">{metric.fulfilledOrders}</td>
-                    <td className="px-4 py-3 text-sm text-right text-yellow-600">{metric.pendingOrders}</td>
-                    <td className="px-4 py-3 text-sm text-right">{metric.fulfillmentRate.toFixed(1)}%</td>
-                    <td className="px-4 py-3 text-sm text-right">{metric.avgFulfillmentTime.toFixed(1)}h</td>
-                    <td className="px-4 py-3 text-sm text-right">₹{metric.totalValue.toLocaleString()}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      </div>
+        <button
+          type="button"
+          className="h-8 px-3 text-[11px] font-bold rounded bg-purple-600 text-white hover:bg-purple-700 disabled:opacity-40"
+          onClick={() => downloadOrderFulfilmentExcel(filtered, fulfilmentLabel)}
+          disabled={filtered.length === 0 || loading}
+          aria-label="Export order fulfilment report to Excel"
+        >
+          Export Excel
+        </button>
+      </header>
+      <form
+        className="flex flex-wrap items-end gap-3"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void load(dateFrom, dateTo, flowStatus, clientType);
+        }}
+      >
+        <label className={`${REPORT_LABEL} w-[148px]`}>
+          <span>From</span>
+          <input type="date" value={dateFrom} onChange={(event) => setDateFrom(event.target.value)} className={REPORT_FIELD} aria-label="Fulfilment from date" />
+        </label>
+        <label className={`${REPORT_LABEL} w-[148px]`}>
+          <span>To</span>
+          <input type="date" value={dateTo} onChange={(event) => setDateTo(event.target.value)} className={REPORT_FIELD} aria-label="Fulfilment to date" />
+        </label>
+        <ReportSelect
+          label="Type"
+          widthClass="w-[160px]"
+          value={clientType}
+          onChange={(event) => setClientType(event.target.value as "" | WarehouseClientType)}
+          aria-label="Fulfilment client type"
+        >
+          <option value="">All</option>
+          <option value="Store">Store</option>
+          <option value="Trade">Trade</option>
+          <option value="Departmental">Departmental</option>
+          <option value="Ecom">Ecom</option>
+        </ReportSelect>
+        <ReportSelect
+          label="Status"
+          widthClass="w-[210px]"
+          value={flowStatus}
+          onChange={(event) => setFlowStatus(event.target.value as "" | WarehouseOrderFlowStatus)}
+          aria-label="Fulfilment status"
+        >
+          <option value="">All</option>
+          {WAREHOUSE_ORDER_FLOW_STATUSES.map((status) => (
+            <option key={status} value={status}>
+              {warehouseOrderFlowStatusLabel(status)}
+            </option>
+          ))}
+        </ReportSelect>
+        <label className={`${REPORT_LABEL} flex-1 min-w-[180px]`}>
+          <span>Search</span>
+          <input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Order, client, courier" className={REPORT_FIELD} aria-label="Search order fulfilment report" />
+        </label>
+        <button type="submit" className="h-8 px-4 text-[11px] font-bold rounded bg-purple-600 text-white hover:bg-purple-700 disabled:opacity-40" disabled={loading}>
+          {loading ? "Loading…" : "Apply"}
+        </button>
+      </form>
+      {error ? <div className="p-2.5 rounded border border-red-200 bg-red-50 text-red-700 text-[11px]" role="alert">{error}</div> : null}
+      {truncated ? <div className="p-2.5 rounded border border-amber-200 bg-amber-50 text-amber-800 text-[11px]" role="status">This range is larger than 8,000 orders. Narrow the dates.</div> : null}
+      <ReportStats
+        items={[
+          { label: "Orders", value: formatQty(filtered.length) },
+          { label: "Qty", value: formatQty(totals.qty) },
+          { label: "Fulfilled", value: formatQty(totals.fulfilled) },
+          { label: "Pending / cancelled", value: `${formatQty(totals.pending)} / ${formatQty(totals.cancelled)}` },
+        ]}
+      />
+      <ReportTable
+        label="Order fulfilment report"
+        columns={["Date", "Order", "Client", "Type", "Qty", "Status", "Dispatch"]}
+        loading={loading}
+        empty="No orders"
+        page={page}
+        pageSize={25}
+        total={filtered.length}
+        onPageChange={setPage}
+        rows={visible.map((row) => (
+          <tr key={row.id}>
+            <td className={REPORT_TD}>{(row.date || "").slice(0, 10) || "—"}</td>
+            <td className={`${REPORT_TD} font-semibold`}>{row.orderNumber || "—"}</td>
+            <td className={REPORT_TD}>{row.clientName || "—"}</td>
+            <td className={REPORT_TD}>{row.clientType || "—"}</td>
+            <td className={`${REPORT_TD} text-right`}>{formatQty(orderQty(row))}</td>
+            <td className={REPORT_TD}>{fulfilmentLabel(row)}</td>
+            <td className={REPORT_TD}>{[row.dispatch?.courierName, row.dispatch?.trackingNumber].filter(Boolean).join(" · ") || "—"}</td>
+          </tr>
+        ))}
+      />
     </div>
   );
-};
-
-export default OrderFulfilmentReport;
-
+}

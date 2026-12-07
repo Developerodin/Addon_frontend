@@ -37,6 +37,7 @@ export const useNavigationMenu = (menuItems: MenuItem[]): MenuItem[] => {
     if (path.startsWith('/reports/')) {
       const titleMap: { [key: string]: string } = {
         'Vendor Report': 'Invoice Report',
+        'Sales and order report': 'Sales report',
       };
       return titleMap[displayTitle] || displayTitle;
     }
@@ -234,6 +235,9 @@ export const useNavigationMenu = (menuItems: MenuItem[]): MenuItem[] => {
             const hasVisibleChildren = child.children.some(nestedChild => {
               if (nestedChild.type === 'link' && nestedChild.path) {
                 const nestedPathBase = nestedChild.path.split('?')[0];
+                if (nestedPathBase.startsWith('/reports/')) {
+                  return hasSubPermission('/reports', getPermissionKey(nestedChild.title, nestedChild.path));
+                }
                 if (isVendorPOPurchaseManagementNestedPath(nestedChild.path)) {
                   return hasVendorPOPurchaseManagementChildPermission(nestedChild.path);
                 }
@@ -369,6 +373,9 @@ export const useNavigationMenu = (menuItems: MenuItem[]): MenuItem[] => {
               const nestedFilteredChildren = child.children.filter(nestedChild => {
                 if (nestedChild.type === 'link' && nestedChild.path) {
                   const nestedPathBase = nestedChild.path.split('?')[0];
+                  if (nestedPathBase.startsWith('/reports/')) {
+                    return hasSubPermission('/reports', getPermissionKey(nestedChild.title, nestedChild.path));
+                  }
                   if (isVendorPOPurchaseManagementNestedPath(nestedChild.path)) {
                     return hasVendorPOPurchaseManagementChildPermission(nestedChild.path);
                   }
@@ -475,6 +482,9 @@ export const useNavigationMenu = (menuItems: MenuItem[]): MenuItem[] => {
             const hasVisibleChildren = child.children.some(nestedChild => {
               if (nestedChild.type === 'link' && nestedChild.path) {
                 const nestedPathBase = nestedChild.path.split('?')[0];
+                if (nestedPathBase.startsWith('/reports/')) {
+                  return hasSubPermission('/reports', getPermissionKey(nestedChild.title, nestedChild.path));
+                }
                 if (isVendorPOPurchaseManagementNestedPath(nestedChild.path)) {
                   return hasVendorPOPurchaseManagementChildPermission(nestedChild.path);
                 }
@@ -615,6 +625,9 @@ export const useNavigationMenu = (menuItems: MenuItem[]): MenuItem[] => {
               const nestedFilteredChildren = child.children.filter(nestedChild => {
                 if (nestedChild.type === 'link' && nestedChild.path) {
                   const nestedPathBase = nestedChild.path.split('?')[0];
+                  if (nestedPathBase.startsWith('/reports/')) {
+                    return hasSubPermission('/reports', getPermissionKey(nestedChild.title, nestedChild.path));
+                  }
                   if (isVendorPOPurchaseManagementNestedPath(nestedChild.path)) {
                     return hasVendorPOPurchaseManagementChildPermission(nestedChild.path);
                   }
