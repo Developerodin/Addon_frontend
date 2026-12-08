@@ -367,6 +367,11 @@ export interface WhmsWarehouseInventoryBulkImportResult {
 export const whmsWarehouseInventory = {
   list: (params?: Record<string, string | number | undefined>) =>
     request<WhmsPaginated<WhmsWarehouseInventoryDTO>>(`/warehouse-inventory${qs(params || {})}`),
+  /**
+   * Full stock snapshot for the warehouse stock report. One request, report fields only.
+   */
+  stockReport: () =>
+    request<{ results: WhmsWarehouseInventoryDTO[]; totalResults: number }>('/warehouse-inventory/stock-report'),
   get: (inventoryId: string) => request<WhmsWarehouseInventoryDTO>(`/warehouse-inventory/${inventoryId}`),
   getByStyleCode: (styleCode: string) =>
     request<WhmsWarehouseInventoryDTO>(`/warehouse-inventory/by-style-code${qs({ styleCode })}`),

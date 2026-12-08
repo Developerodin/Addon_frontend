@@ -3,7 +3,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { whmsWarehouseInventory, type WhmsWarehouseInventoryDTO } from "@/shared/services/whmsService";
 import { downloadWarehouseStockExcel } from "../warehouseReportExport";
-import { collectWhmsPages, WHMS_REPORT_PAGE_LIMIT } from "../warehouseReportLoad";
 import { REPORT_FIELD, REPORT_LABEL, REPORT_TD, ReportSelect, ReportStats, ReportTable, formatQty, matchesQuery, pageSlice } from "./reportUi";
 import { stockFields } from "./warehouseReportRows";
 
@@ -23,11 +22,9 @@ export default function WarehouseStockReport() {
     setLoading(true);
     setError("");
     try {
-      const pageResult = await collectWhmsPages((pageNumber) =>
-        whmsWarehouseInventory.list({ page: pageNumber, limit: WHMS_REPORT_PAGE_LIMIT, sortBy: "createdAt:desc" }),
-      );
-      setRows(pageResult.rows);
-      setTruncated(pageResult.truncated);
+      const snapshot = await whmsWarehouseInventory.stockReport();
+      setRows(snapshot.results ?? []);
+      setTruncated(false);
       setPage(1);
     } catch (err) {
       setRows([]);
