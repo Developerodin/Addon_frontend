@@ -129,6 +129,13 @@ const Header = ({ local_varaiable, ThemeChanger }:any) => {
     }
   };
 
+  /**
+   * Reloads the current page so the open screen picks up the latest data.
+   */
+  const handleRefresh = () => {
+    window.location.reload();
+  };
+
   useEffect(() => {
     const fullscreenChangeHandler = () => {
       setIsFullscreen(!!document.fullscreenElement);
@@ -308,6 +315,17 @@ const Header = ({ local_varaiable, ThemeChanger }:any) => {
               <HeaderApiTarget />
               <FactoryInstallHeaderButtons />
 
+              <div className="header-element py-[1rem] md:px-[0.65rem] px-2">
+                <button
+                  type="button"
+                  aria-label="Refresh page"
+                  title="Refresh"
+                  onClick={handleRefresh}
+                  className="inline-flex flex-shrink-0 justify-center items-center gap-2 !rounded-full font-medium dark:hover:bg-black/20 dark:text-[#8c9097] dark:text-white/50 dark:hover:text-white dark:focus:ring-white/10 dark:focus:ring-offset-white/10"
+                >
+                  <i className="bx bx-refresh header-link-icon" aria-hidden />
+                </button>
+              </div>
               <div className="header-element header-fullscreen py-[1rem] md:px-[0.65rem] px-2">
               <button
                   aria-label="anchor"

@@ -26,13 +26,20 @@ export function RequireAuth({ children }: RequireAuthProps) {
   const router = useRouter();
   const dispatch = useDispatch();
   const { isAuthenticated, authInitialized } = useSelector((state: any) => state.auth);
-  const accessToken = Cookies.get('accessToken');
-  const hasValidToken = isAccessTokenValid(accessToken);
-  const hasValidSession = isAuthenticated && hasValidToken;
+  const [mounted, setMounted] = useState(false);
   const [redirecting, setRedirecting] = useState(false);
+  // Cookie is only readable in the browser. Branching on it during SSR hydrates a different tree
+  // (redirect copy vs spinner) and Next's error overlay then crashes with removeChild.
+  const accessToken = mounted ? Cookies.get('accessToken') : undefined;
+  const hasValidToken = mounted && isAccessTokenValid(accessToken);
+  const hasValidSession = isAuthenticated && hasValidToken;
 
   useEffect(() => {
-    if (redirecting) {
+    setMounted(true);
+  }, []);
+
+  useEffect(() => {
+    if (!mounted || redirecting) {
       return;
     }
 
@@ -57,9 +64,23 @@ export function RequireAuth({ children }: RequireAuthProps) {
     dispatch,
     hasValidSession,
     hasValidToken,
+    mounted,
     redirecting,
     router,
   ]);
+
+  if (!mounted) {
+    return (
+      <div
+        className="flex min-h-screen items-center justify-center"
+        role="status"
+        aria-live="polite"
+        aria-label="Checking authentication"
+      >
+        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-purple-600" />
+      </div>
+    );
+  }
 
   if (redirecting || !hasValidToken) {
     return (
