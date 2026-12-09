@@ -227,7 +227,8 @@ export function validateBrandTransferItems(
 }
 
 /**
- * Maps transfer items to brand-only API payload (styleCode empty).
+ * Maps transfer items to the API payload.
+ * Keeps styleCode when the line already has one (latest catalog code). Otherwise leaves it blank.
  */
 export function toBrandOnlyTransferItems(items: TransferItem[]): TransferItem[] {
   return items
@@ -235,7 +236,7 @@ export function toBrandOnlyTransferItems(items: TransferItem[]): TransferItem[] 
     .map((i) => ({
       transferred: i.transferred ?? 0,
       brand: brandDisplayKey(i.brand),
-      styleCode: "",
+      styleCode: brandDisplayKey(i.styleCode),
     }));
 }
 

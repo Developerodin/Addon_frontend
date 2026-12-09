@@ -48,6 +48,30 @@ type UpdateDataEntry = {
 type TransferM2M3M4Entry = { m2: number; m3: number; m4: number };
 
 /**
+ * Floor article-view rows are lean: only Mongo `_id` is present, and the client copies that into `id`.
+ * GET /orders/:id keeps the business `id` (ART…) and Mongo `_id`.
+ * Treat either as the same article so the edit drawer is not empty on the first click.
+ */
+export function articleMatchesSelectedId(
+  article: { id?: string | null; _id?: string | null },
+  selectedId: string | null | undefined
+): boolean {
+  if (!selectedId) return false;
+  const target = String(selectedId);
+  const businessId = article.id != null ? String(article.id) : "";
+  const mongoId = article._id != null ? String(article._id) : "";
+  return (businessId.length > 0 && businessId === target) || (mongoId.length > 0 && mongoId === target);
+}
+
+/**
+ * Keep the clicked article when opening from article view; otherwise return the full order.
+ */
+export function filterArticlesBySelectedId(articles: Article[], selectedArticleId: string | null): Article[] {
+  if (!selectedArticleId) return articles;
+  return articles.filter((article) => articleMatchesSelectedId(article, selectedArticleId));
+}
+
+/**
  * Resolve which articles are in scope for submit (drawer filter or explicit list).
  */
 export function resolveArticlesToSubmit(
@@ -56,10 +80,7 @@ export function resolveArticlesToSubmit(
   explicit?: Article[]
 ): Article[] {
   if (explicit?.length) return explicit;
-  if (selectedArticleId) {
-    return orderArticles.filter((a) => (a.id ?? a._id) === selectedArticleId);
-  }
-  return orderArticles;
+  return filterArticlesBySelectedId(orderArticles, selectedArticleId);
 }
 
 /**

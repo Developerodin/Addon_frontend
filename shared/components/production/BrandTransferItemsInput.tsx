@@ -7,6 +7,8 @@ import { brandDisplayKey, validateBrandTransferItems } from "@/shared/utils/bran
 
 export interface BrandOption {
   brand: string;
+  /** Latest catalog style code for this brand. Set when the article skips Branding. */
+  styleCode?: string;
 }
 
 interface BrandTransferItemsInputProps {
@@ -112,11 +114,14 @@ export default function BrandTransferItemsInput({
                           value={brandDisplayKey(item.brand)}
                           onChange={(e) => {
                             const v = e.target.value;
+                            const match = brandOptions.find(
+                              (option) => brandDisplayKey(option.brand) === brandDisplayKey(v)
+                            );
                             const next = [...value];
                             next[idx] = {
                               ...next[idx],
                               brand: v || "",
-                              styleCode: "",
+                              styleCode: match?.styleCode || "",
                             };
                             onChange(next);
                           }}
@@ -130,11 +135,14 @@ export default function BrandTransferItemsInput({
                             )}
                           {brandOptions.map((o) => (
                             <option key={o.brand} value={o.brand}>
-                              {o.brand}
+                              {o.styleCode ? `${o.brand} · ${o.styleCode}` : o.brand}
                             </option>
                           ))}
                         </select>
                       )}
+                      {brandDisplayKey(item.brand) && brandDisplayKey(item.styleCode) ? (
+                        <p className="mt-0.5 text-[10px] text-gray-500">Latest style code: {brandDisplayKey(item.styleCode)}</p>
+                      ) : null}
                     </td>
                     {!disabled && (
                       <td className="px-1 py-1 border-b border-gray-200">

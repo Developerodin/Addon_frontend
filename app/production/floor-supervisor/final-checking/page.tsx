@@ -18,6 +18,7 @@ import {
 import ConfirmQualitySubmitModal, { type QualityConfirmLine } from "@/shared/components/production/ConfirmQualitySubmitModal";
 import { getArticleMongoId, resolveNextFloorFromProcesses } from "@/shared/utils/productionUtils";
 import {
+  filterArticlesBySelectedId,
   resolveArticlesToSubmit,
   validateFinalCheckingProcessFlow,
   ensureArticlesHaveProcesses,
@@ -26,6 +27,7 @@ import {
 import ReceivedQuantityDisplay from "@/shared/components/production/ReceivedQuantityDisplay";
 import QcM2MergeHistoryPanel, { MERGE_CASCADE_ACTION } from "@/shared/components/production/QcM2MergeHistoryPanel";
 import ArticleViewTab from "./components/ArticleViewTab";
+import { useFinalCheckingCatalogBrands } from "./useFinalCheckingCatalogBrands";
 import MyTeamTab from "./components/MyTeamTab";
 import UpcomingTab from "../components/UpcomingTab";
 import BrandTransferItemsInput from "@/shared/components/production/BrandTransferItemsInput";
@@ -177,6 +179,34 @@ const FinalCheckingFloorSupervisorPage = () => {
   /** When false (default): article view lists only articles with final checking remaining > 0. When true: all with received > 0. */
   const [showAllArticles, setShowAllArticles] = useState(false);
 
+  const catalogBrandArticles = useMemo(() => {
+    if (!showUpdateModal || !selectedOrder) return [];
+    return filterArticlesBySelectedId(selectedOrder.articles ?? [], selectedArticleId);
+  }, [showUpdateModal, selectedOrder, selectedArticleId]);
+  const catalogBrands = useFinalCheckingCatalogBrands(showUpdateModal, catalogBrandArticles);
+
+  /** One catalog brand: fill the empty transfer row with that brand and its latest style code. */
+  useEffect(() => {
+    if (!showUpdateModal) return;
+    setUpdateData((prev) => {
+      let changed = false;
+      const next = { ...prev };
+      for (const [articleId, choices] of Object.entries(catalogBrands.byArticleId)) {
+        if (choices.length !== 1) continue;
+        const row = next[articleId];
+        if (!row?.transferItems?.length) continue;
+        const choice = choices[0];
+        const transferItems = row.transferItems.map((item) => {
+          if (String(item.brand ?? "").trim()) return item;
+          changed = true;
+          return { ...item, brand: choice.brand, styleCode: choice.styleCode };
+        });
+        next[articleId] = { ...row, transferItems };
+      }
+      return changed ? next : prev;
+    });
+  }, [showUpdateModal, catalogBrands.byArticleId]);
+
   /** Loads final checking floor orders for both tabs; filter + paginate client-side. */
   const loadFloorOrdersCatalog = useCallback(async (): Promise<ProductionOrder[] | null> => {
     catalogAbortRef.current?.abort();
@@ -282,9 +312,7 @@ const FinalCheckingFloorSupervisorPage = () => {
   // Flag when articles being transferred are already staged on the scanned container
   useEffect(() => {
     if (!showUpdateContainerModal || updateContainerCheckStatus !== "ok" || !updateContainerFetched || !selectedOrder) return;
-    const modalArticles = selectedArticleId
-      ? selectedOrder.articles.filter((a) => (a.id ?? a._id) === selectedArticleId)
-      : selectedOrder.articles;
+    const modalArticles = filterArticlesBySelectedId(selectedOrder.articles, selectedArticleId);
     const stagingRows = resolveArticlesForContainerStaging(modalArticles, updateData, getTransferTotal);
     const newRows = stagingRows
       .map(({ article, quantity }) => ({
@@ -1713,7 +1741,7 @@ const FinalCheckingFloorSupervisorPage = () => {
 
       {/* Scan bag/container before update order – modal (opened when user clicks Update Order) */}
       {showUpdateContainerModal && selectedOrder && (() => {
-        const modalArticles = selectedArticleId ? selectedOrder.articles.filter((a) => (a.id ?? a._id) === selectedArticleId) : selectedOrder.articles;
+        const modalArticles = filterArticlesBySelectedId(selectedOrder.articles, selectedArticleId);
         const stagingArticles = resolveArticlesForContainerStaging(modalArticles, updateData, getTransferTotal);
         const articlesWithQty = stagingArticles.map(({ article, quantity }) => ({ article, quantity }));
         const isRestageOnly = stagingArticles.length > 0 && stagingArticles.every((s) => s.fromPendingHandoff);
@@ -1911,7 +1939,7 @@ const FinalCheckingFloorSupervisorPage = () => {
 
       {/* Update Order – drawer, clear sections & user guidance */}
       {showUpdateModal && selectedOrder && (() => {
-        const modalArticles = selectedArticleId ? selectedOrder.articles.filter((a) => (a.id ?? a._id) === selectedArticleId) : selectedOrder.articles;
+        const modalArticles = filterArticlesBySelectedId(selectedOrder.articles, selectedArticleId);
         return (
         <>
           <div className="fixed inset-0 bg-black/50 z-40" onClick={closeUpdateModal} aria-hidden />
@@ -2170,18 +2198,37 @@ const FinalCheckingFloorSupervisorPage = () => {
                   return (
                     <>
                       {(() => {
-                        const { options, brandMaxQuantities } = getArticleBrandTransferOptions(article);
-                        const noReceived = options.length === 0;
+                        const floorBrandOptions = getArticleBrandTransferOptions(article);
+                        const catalogChoices = catalogBrands.byArticleId[articleId] ?? [];
+                        const useCatalog = floorBrandOptions.options.length === 0 && catalogChoices.length > 0;
+                        const options = useCatalog
+                          ? catalogChoices.map((choice) => ({ brand: choice.brand, styleCode: choice.styleCode }))
+                          : floorBrandOptions.options;
+                        const waitingForCatalog = catalogBrands.loading && floorBrandOptions.options.length === 0 && !useCatalog;
+                        const noBrandSource = !useCatalog && options.length === 0 && !waitingForCatalog;
                         return (
-                          <BrandTransferItemsInput
-                            value={currentUpdateData.transferItems ?? [{ transferred: 0, styleCode: "", brand: "" }]}
-                            onChange={(items) => handleTransferItemsChange(articleId, items)}
-                            maxTotal={maxTransfer}
-                            disabled={isFullyTransferred || noReceived}
-                            brandOptions={options}
-                            brandMaxQuantities={noReceived ? undefined : brandMaxQuantities}
-                            placeholder={noReceived ? "No received breakdown — accept article first" : "Add new transfer lines (max: remaining)"}
-                          />
+                          <>
+                            {useCatalog && (
+                              <p className="mb-1.5 text-[10px] text-teal-800">
+                                This article does not go through Branding. Brands come from the item. Each brand uses its latest style code.
+                              </p>
+                            )}
+                            <BrandTransferItemsInput
+                              value={currentUpdateData.transferItems ?? [{ transferred: 0, styleCode: "", brand: "" }]}
+                              onChange={(items) => handleTransferItemsChange(articleId, items)}
+                              maxTotal={maxTransfer}
+                              disabled={isFullyTransferred || noBrandSource || waitingForCatalog}
+                              brandOptions={options}
+                              brandMaxQuantities={useCatalog || noBrandSource ? undefined : floorBrandOptions.brandMaxQuantities}
+                              placeholder={
+                                waitingForCatalog
+                                  ? "Loading brands from the item..."
+                                  : noBrandSource
+                                    ? "No received breakdown — accept article first"
+                                    : "Add new transfer lines (max: remaining)"
+                              }
+                            />
+                          </>
                         );
                       })()}
                       {isFullyTransferred && (
@@ -2259,7 +2306,7 @@ const FinalCheckingFloorSupervisorPage = () => {
 
       {/* View Order Modal */}
       {showViewModal && selectedOrder && (() => {
-        const modalArticles = selectedArticleId ? selectedOrder.articles.filter((a) => (a.id ?? a._id) === selectedArticleId) : selectedOrder.articles;
+        const modalArticles = filterArticlesBySelectedId(selectedOrder.articles, selectedArticleId);
         return (
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
           <div className="bg-white rounded-lg p-6 max-w-4xl w-full mx-4 max-h-[90vh] overflow-y-auto">
