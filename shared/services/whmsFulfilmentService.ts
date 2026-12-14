@@ -147,6 +147,8 @@ export interface ScanSessionItem {
   shade?: string;
   itemKind?: ScanItemKind;
   pairStyleCode?: string;
+  /** Multipair pack EAN — scan this to credit all children in the pair. */
+  pairEanCode?: string;
   expectedQty: number;
   scannedQty: number;
   status: ScanItemStatus;
@@ -368,7 +370,12 @@ export const whmsScanning = {
   ) => request<Paginated<ScanSession>>(`/scanning/sessions${qs(params)}`),
   getSession: (sessionId: string) => request<ScanSession>(`/scanning/sessions/${sessionId}`),
   scan: (sessionId: string, barcode: string, qty = 1) =>
-    request<{ scannedItem: ScanSessionItem; session: ScanSession }>(`/scanning/sessions/${sessionId}/scan`, {
+    request<{
+      scannedItem: ScanSessionItem;
+      scannedItems?: ScanSessionItem[];
+      pairStyleCode?: string;
+      session: ScanSession;
+    }>(`/scanning/sessions/${sessionId}/scan`, {
       method: 'POST',
       body: JSON.stringify({ barcode, qty }),
     }),

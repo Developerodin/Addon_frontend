@@ -230,15 +230,19 @@ export default function BatchBarcodePrintModal({
 
           {isSingleStyleLocked && initialStyleCode ? (
             <div className="rounded-lg border border-purple-200 bg-purple-50/50 px-3 py-2.5">
-              <p className="text-[10px] font-bold uppercase text-purple-700 mb-0.5">Style code</p>
+              <p className="text-[10px] font-bold uppercase text-purple-700 mb-0.5">
+                {selectedStyle?.isMultiPair ? "Multi-pair style code" : "Style code"}
+              </p>
               <p className="font-semibold text-gray-900">{initialStyleCode}</p>
               {selectedStyle ? (
                 <p className="text-[11px] text-gray-600 mt-0.5">
+                  {selectedStyle.isMultiPair ? "Pair pack labels · " : null}
                   {selectedStyle.size || selectedStyle.shade
                     ? [selectedStyle.size, selectedStyle.shade].filter(Boolean).join(" · ")
                     : null}
                   {selectedStyle.size || selectedStyle.shade ? " · " : ""}
-                  Picked <strong>{selectedStyle.pickedQty}</strong>
+                  {selectedStyle.isMultiPair ? "Packs" : "Picked"}{" "}
+                  <strong>{selectedStyle.pickedQty}</strong>
                 </p>
               ) : null}
             </div>

@@ -1,9 +1,90 @@
 /** One pick-list row available for barcode printing. */
 export interface BatchBarcodeStyleOption {
   styleCode: string;
+  /** Pair/article sku; differs from styleCode for multipair children. */
+  skuCode?: string;
   size?: string;
   shade?: string;
+  /** Labels to print (pack count for multipair, picked qty for single). */
   pickedQty: number;
+  /** True when this option represents a collapsed multipair pack. */
+  isMultiPair?: boolean;
+}
+
+/**
+ * True when a batch line is a multipair child (pair sku ≠ child style).
+ * @param item - Batch pick row
+ */
+export function isMultiPairStyleOption(item: {
+  styleCode?: string;
+  skuCode?: string;
+}): boolean {
+  const sku = String(item.skuCode || "").trim();
+  const style = String(item.styleCode || "").trim();
+  return Boolean(sku && style && sku !== style);
+}
+
+/**
+ * Collapse multipair children into one selectable option per pair sku.
+ * Single-pair rows stay as-is. Multipair pickedQty = complete packs (min child qty).
+ * @param items - Raw batch lines with draft/saved picked qty
+ */
+export function groupBarcodeStyleOptions(
+  items: Array<{
+    styleCode: string;
+    skuCode?: string;
+    size?: string;
+    shade?: string;
+    pickedQty: number;
+  }>,
+): BatchBarcodeStyleOption[] {
+  const singles: BatchBarcodeStyleOption[] = [];
+  const multiMap = new Map<
+    string,
+    { skuCode: string; size?: string; shades: string[]; qtys: number[] }
+  >();
+
+  for (const item of items) {
+    const pickedQty = Math.max(0, Number(item.pickedQty || 0));
+    if (!isMultiPairStyleOption(item)) {
+      singles.push({
+        styleCode: item.styleCode,
+        skuCode: item.skuCode || item.styleCode,
+        size: item.size,
+        shade: item.shade,
+        pickedQty,
+        isMultiPair: false,
+      });
+      continue;
+    }
+
+    const sku = String(item.skuCode || "").trim();
+    const size = String(item.size || "").trim();
+    const key = `${sku}||${size}`;
+    const existing = multiMap.get(key);
+    if (existing) {
+      existing.qtys.push(pickedQty);
+      if (item.shade) existing.shades.push(item.shade);
+    } else {
+      multiMap.set(key, {
+        skuCode: sku,
+        size: item.size,
+        shades: item.shade ? [item.shade] : [],
+        qtys: [pickedQty],
+      });
+    }
+  }
+
+  const multis: BatchBarcodeStyleOption[] = [...multiMap.values()].map((group) => ({
+    styleCode: group.skuCode,
+    skuCode: group.skuCode,
+    size: group.size,
+    shade: [...new Set(group.shades)].join(" / ") || undefined,
+    pickedQty: group.qtys.length ? Math.min(...group.qtys) : 0,
+    isMultiPair: true,
+  }));
+
+  return [...singles, ...multis];
 }
 
 /** Page-size choices for the style-code picker list. */
@@ -76,6 +157,7 @@ export function findStyleListPage(
  * @param item - Style row
  */
 export function formatStyleMeta(item: BatchBarcodeStyleOption): string {
-  const meta = [item.size, item.shade].filter(Boolean).join(" · ");
+  const kind = item.isMultiPair ? "Multi-pair" : "";
+  const meta = [kind, item.size, item.shade].filter(Boolean).join(" · ");
   return meta || "—";
 }

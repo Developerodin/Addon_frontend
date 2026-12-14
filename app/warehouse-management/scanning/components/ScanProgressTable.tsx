@@ -49,12 +49,18 @@ export interface ScanProgressTableProps {
   items: ScanSessionItem[];
   /** When set, renders a pair-style header row before child rows (multi-pair groups). */
   pairStyleCode?: string;
+  /** Multipair pack EAN shown in the pair header. */
+  pairEanCode?: string;
 }
 
 /**
  * Scan progress table — style code, EAN, expected/scanned counts, status.
  */
-export default function ScanProgressTable({ items, pairStyleCode }: ScanProgressTableProps) {
+export default function ScanProgressTable({
+  items,
+  pairStyleCode,
+  pairEanCode,
+}: ScanProgressTableProps) {
   if (items.length === 0 && !pairStyleCode) return null;
 
   return (
@@ -86,6 +92,11 @@ export default function ScanProgressTable({ items, pairStyleCode }: ScanProgress
               className="px-1.5 py-2 text-[11px] font-bold text-violet-900 border border-gray-200 uppercase tracking-wide"
             >
               Pair style code: {pairStyleCode}
+              {pairEanCode ? (
+                <span className="ml-2 font-mono font-semibold normal-case text-violet-700">
+                  Pack EAN {pairEanCode}
+                </span>
+              ) : null}
             </td>
           </tr>
         ) : null}

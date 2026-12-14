@@ -8,16 +8,12 @@ import {
   whmsPickListBatches,
   type PickListBatchDetail,
 } from "@/shared/services/whmsPickListBatchService";
-import { printBatchBarcodes } from "./BatchBarcodePrint";
 import { printBatchPickList } from "./batchPickListPrint";
-import BatchBarcodePrintModal, {
-  type BarcodePrintDestination,
-  type BarcodePrintMode,
-  type BatchBarcodeStyleOption,
-} from "./BatchBarcodePrintModal";
+import BatchBarcodePrintModal from "./BatchBarcodePrintModal";
 import BarcodePrintHistory from "./BarcodePrintHistory";
 import BatchPickListPanel from "./BatchPickListPanel";
 import { getMaxPickableByStock } from "./batchPickStockUtils";
+import { useBatchBarcodePrint } from "./useBatchBarcodePrint";
 import { QZTrayStatus } from "@/shared/components/qzTray";
 import type { PrinterInfo } from "@/shared/utils/qzTray";
 
@@ -43,10 +39,6 @@ export default function BatchPickDetail({ batch, onBatchUpdated }: BatchPickDeta
   });
   const [expandedKey, setExpandedKey] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [barcodeModalOpen, setBarcodeModalOpen] = useState(false);
-  const [barcodeModalStyle, setBarcodeModalStyle] = useState<string | undefined>(undefined);
-  const [barcodeAllowStyleSelection, setBarcodeAllowStyleSelection] = useState(false);
-  const [barcodePrintBusy, setBarcodePrintBusy] = useState(false);
   const [pickErrors, setPickErrors] = useState<Record<string, string>>({});
   const [savingPicks, setSavingPicks] = useState(false);
   const [activeTab, setActiveTab] = useState<BatchDetailTab>("picking");
@@ -95,81 +87,23 @@ export default function BatchPickDetail({ batch, onBatchUpdated }: BatchPickDeta
   const hasUnsavedPickerName = pickerName.trim() !== savedPickerName;
   const canPrintPickList = Boolean(savedPickerName) && !hasUnsavedPickerName;
 
-  const styleOptions = useMemo<BatchBarcodeStyleOption[]>(
-    () =>
-      (batch.items || []).map((item) => ({
-        styleCode: item.styleCode,
-        size: item.size,
-        shade: item.shade,
-        pickedQty: Number(draftPicks[item.itemKey] ?? item.pickedQty ?? 0),
-      })),
-    [batch.items, draftPicks],
-  );
-
-  const printedQtyByStyle = useMemo(() => {
-    const map = new Map<string, number>();
-    for (const entry of batch.barcodePrintHistory || []) {
-      if (entry.styleCode) {
-        map.set(entry.styleCode, (map.get(entry.styleCode) || 0) + Number(entry.quantity || 0));
-      } else {
-        for (const label of entry.labels || []) {
-          if (!label.styleCode) continue;
-          map.set(label.styleCode, (map.get(label.styleCode) || 0) + Number(label.quantity || 0));
-        }
-      }
-    }
-    return map;
-  }, [batch.barcodePrintHistory]);
-
-  const barcodeModalMaxQty = useMemo(() => {
-    if (barcodeModalStyle) {
-      const item = (batch.items || []).find((i) => i.styleCode === barcodeModalStyle);
-      return Number(draftPicks[item?.itemKey ?? ""] ?? item?.pickedQty ?? 0);
-    }
-    return totalPicked;
-  }, [barcodeModalStyle, batch.items, draftPicks, totalPicked]);
-
-  const openBarcodeModal = (styleCode?: string) => {
-    if (hasUnsavedPicks) {
-      toast.error("Save picks before printing barcodes");
-      return;
-    }
-    setBarcodeModalStyle(styleCode);
-    setBarcodeAllowStyleSelection(!styleCode);
-    setBarcodeModalOpen(true);
-  };
-
-  const handleBarcodePrintConfirm = async (
-    mode: BarcodePrintMode,
-    customQty?: number,
-    selectedStyleCode?: string,
-    remarks?: string,
-    destination: BarcodePrintDestination = "qz",
-  ) => {
-    setBarcodePrintBusy(true);
-    try {
-      const result = await printBatchBarcodes(
-        batch.id,
-        mode,
-        customQty,
-        selectedStyleCode,
-        remarks,
-        destination,
-      );
-      if (!result) return;
-
-      const refreshed = await whmsPickListBatches.get(batch.id);
-      onBatchUpdated(refreshed);
-      toast.success(
-        `Printed ${result.quantity} barcode label${result.quantity === 1 ? "" : "s"}${
-          selectedStyleCode ? ` for ${selectedStyleCode}` : ""
-        }${destination === "qz" ? " via QZ Tray" : ""}`,
-      );
-      setBarcodeModalOpen(false);
-    } finally {
-      setBarcodePrintBusy(false);
-    }
-  };
+  const {
+    styleOptions,
+    printedQtyByStyle,
+    barcodeModalOpen,
+    barcodeModalStyle,
+    barcodeAllowStyleSelection,
+    barcodeModalMaxQty,
+    barcodePrintBusy,
+    openBarcodeModal,
+    handleBarcodePrintConfirm,
+    closeBarcodeModal,
+  } = useBatchBarcodePrint({
+    batch,
+    draftPicks,
+    hasUnsavedPicks,
+    onBatchUpdated,
+  });
 
   /**
    * Update draft picked qty for a batch line.
@@ -486,7 +420,7 @@ export default function BatchPickDetail({ batch, onBatchUpdated }: BatchPickDeta
         allowStyleSelection={barcodeAllowStyleSelection}
         maxQty={barcodeModalMaxQty}
         busy={barcodePrintBusy}
-        onClose={() => setBarcodeModalOpen(false)}
+        onClose={closeBarcodeModal}
         onConfirm={handleBarcodePrintConfirm}
         qzReady={qzStatus.connected}
         qzPrinterName={qzStatus.printer?.name}

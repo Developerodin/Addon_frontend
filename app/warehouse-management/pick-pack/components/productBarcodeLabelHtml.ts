@@ -152,7 +152,10 @@ export function buildProductStickerHtml(
   const sizeLine = escLabelHtml(formatSizeLine(label.footLength, label.size));
   const mfg = formatManufactureMonthYear();
   const colour = String(label.shade || label.colour || "").trim();
-  const styleLine = escLabelHtml([label.styleCode, colour].filter(Boolean).join(" "));
+  // Multipair stickers use pair sku on the label; prefer sku when it differs from child style.
+  const styleCodeForLabel =
+    label.skuCode && label.skuCode !== label.styleCode ? label.skuCode : label.styleCode;
+  const styleLine = escLabelHtml([styleCodeForLabel, colour].filter(Boolean).join(" "));
   const mrp = formatLabelRupees(label.mrp);
   const m = PRODUCT_LABEL_MANUFACTURER;
   const c = PRODUCT_LABEL_CUSTOMER_CARE;

@@ -199,12 +199,24 @@ export default function BatchPickListPanel({
                     <td className="px-3 py-2.5 font-semibold text-gray-900">
                       <div className="flex flex-col gap-0.5">
                         <span>{item.styleCode}</span>
-                        {printedQtyByStyle.get(item.styleCode) ? (
-                          <span className="text-[10px] font-semibold text-indigo-600">
-                            {printedQtyByStyle.get(item.styleCode)} barcode
-                            {printedQtyByStyle.get(item.styleCode) === 1 ? "" : "s"} printed
+                        {item.skuCode && item.skuCode !== item.styleCode ? (
+                          <span className="text-[10px] font-medium text-purple-700">
+                            Pair {item.skuCode}
                           </span>
                         ) : null}
+                        {(() => {
+                          const printKey =
+                            item.skuCode && item.skuCode !== item.styleCode
+                              ? item.skuCode
+                              : item.styleCode;
+                          const printed = printedQtyByStyle.get(printKey);
+                          if (!printed) return null;
+                          return (
+                            <span className="text-[10px] font-semibold text-indigo-600">
+                              {printed} barcode{printed === 1 ? "" : "s"} printed
+                            </span>
+                          );
+                        })()}
                       </div>
                     </td>
                     <td className="px-3 py-2.5 text-[12px] text-gray-600">
@@ -294,12 +306,20 @@ export default function BatchPickListPanel({
                         <button
                           type="button"
                           disabled={noStock || picked <= 0 || busy || hasUnsavedPicks}
-                          onClick={() => onOpenBarcodeModal(item.styleCode)}
+                          onClick={() =>
+                            onOpenBarcodeModal(
+                              item.skuCode && item.skuCode !== item.styleCode
+                                ? item.skuCode
+                                : item.styleCode,
+                            )
+                          }
                           className="text-[11px] font-bold text-purple-600 hover:text-purple-800 disabled:opacity-40"
                           title={
                             hasUnsavedPicks
                               ? "Save picks first"
-                              : "Open print options (QZ Tray or browser)"
+                              : item.skuCode && item.skuCode !== item.styleCode
+                                ? `Print multipair barcodes for ${item.skuCode}`
+                                : "Open print options (QZ Tray or browser)"
                           }
                         >
                           Print

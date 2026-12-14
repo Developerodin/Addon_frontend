@@ -10,7 +10,8 @@ import {
   whmsPickListBatches,
   type OrderBatchInfo,
 } from "@/shared/services/whmsPickListBatchService";
-import { buildScanDisplayGroups } from "../utils/scanSessionDisplayGroups";
+import { buildScanDisplayGroups, resolvePairStyleCode } from "../utils/scanSessionDisplayGroups";
+import { findClientScanTargets } from "../utils/findScanTargets";
 import ScanProgressTable from "./ScanProgressTable";
 
 export interface ScanningLiveSessionProps {
@@ -57,26 +58,31 @@ export default function ScanningLiveSession({
     if (!code) return;
 
     const qty = Math.max(1, Math.floor(Number(scanQty) || 1));
-    const matchedItem =
-      session.items.find((i) => i.eanCode === code) ||
-      session.items.find((i) => i.styleCode === code) ||
-      session.items.find((i) => i.skuCode === code);
+    const targets = findClientScanTargets(session.items, code);
 
-    if (matchedItem) {
-      const expected = Number(matchedItem.expectedQty || 0);
-      const current = Number(matchedItem.scannedQty || 0);
-      const remaining = expected - current;
-      if (remaining <= 0) {
-        toast.error(`${matchedItem.styleCode} is already fully scanned (${expected}/${expected})`);
+    if (targets.length) {
+      const remainders = targets.map((item) => {
+        const expected = Number(item.expectedQty || 0);
+        const current = Number(item.scannedQty || 0);
+        return Math.max(0, expected - current);
+      });
+      const minRemaining = Math.min(...remainders);
+      const label =
+        targets.length > 1
+          ? `Pair ${resolvePairStyleCode(targets[0])}`
+          : targets[0].styleCode;
+
+      if (minRemaining <= 0) {
+        toast.error(`${label} is already fully scanned`);
         setBarcode("");
         scanInputRef.current?.focus();
         return;
       }
-      if (qty > remaining) {
+      if (qty > minRemaining) {
         toast.error(
-          `Cannot scan ${qty} for ${matchedItem.styleCode} — only ${remaining} remaining (max ${expected})`,
+          `Cannot scan ${qty} for ${label} — only ${minRemaining} pack${minRemaining === 1 ? "" : "s"} remaining`,
         );
-        setScanQty(remaining);
+        setScanQty(minRemaining);
         return;
       }
     }
@@ -84,11 +90,21 @@ export default function ScanningLiveSession({
     try {
       const res = await whmsScanning.scan(session.id, code, qty);
       onSessionChange(res.session);
-      const item = res.scannedItem;
-      if (item.status === "excess") {
-        toast.error(`${item.styleCode}: scanned ${item.scannedQty}/${item.expectedQty} — EXCESS`);
+      const scannedItems = res.scannedItems?.length ? res.scannedItems : [res.scannedItem];
+      const pairLabel = res.pairStyleCode || (scannedItems.length > 1 ? resolvePairStyleCode(scannedItems[0]) : "");
+
+      if (scannedItems.length > 1 && pairLabel) {
+        const excess = scannedItems.some((item) => item.status === "excess");
+        const msg = `Pair ${pairLabel}: +${qty} on ${scannedItems.length} styles`;
+        if (excess) toast.error(`${msg} — EXCESS`);
+        else toast.success(msg);
       } else {
-        toast.success(`${item.styleCode}: ${item.scannedQty}/${item.expectedQty}`);
+        const item = scannedItems[0];
+        if (item.status === "excess") {
+          toast.error(`${item.styleCode}: scanned ${item.scannedQty}/${item.expectedQty} — EXCESS`);
+        } else {
+          toast.success(`${item.styleCode}: ${item.scannedQty}/${item.expectedQty}`);
+        }
       }
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Scan failed");
@@ -236,10 +252,10 @@ export default function ScanningLiveSession({
                 ref={scanInputRef}
                 value={barcode}
                 onChange={(e) => setBarcode(e.target.value)}
-                placeholder="Scan EAN code"
+                placeholder="Scan EAN / multipair pack EAN"
                 className="form-control w-full text-[13px]"
                 autoFocus
-                aria-label="Scan EAN code"
+                aria-label="Scan EAN or multipair pack EAN"
               />
             </div>
             <div className="w-24">
@@ -287,13 +303,19 @@ export default function ScanningLiveSession({
               <h3 className="box-title text-[11px] uppercase tracking-wide">StyleCode multi pair</h3>
               <span className="text-[10px] font-bold text-gray-500">{displayGroups.multi.length}</span>
             </div>
-            <p className="text-[11px] text-gray-500">Scanned counts update via barcode scan only.</p>
+            <p className="text-[11px] text-gray-500">
+              Scan the multipair pack EAN once to credit every style in the pair.
+            </p>
           </div>
           <div className="box-body overflow-x-auto space-y-4">
             {displayGroups.multi.map((group) => (
               <ScanProgressTable
                 key={group.pairStyleCode}
                 pairStyleCode={group.pairStyleCode}
+                pairEanCode={
+                  group.children.find((c) => c.pairEanCode)?.pairEanCode ||
+                  group.children.find((c) => c.eanCode)?.eanCode
+                }
                 items={group.children}
               />
             ))}
