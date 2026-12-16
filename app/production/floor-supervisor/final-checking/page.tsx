@@ -1020,7 +1020,14 @@ const FinalCheckingFloorSupervisorPage = () => {
         }
       }
       const msg = getProductionSubmitErrorMessage(error);
-      if (msg.includes("exceeds transferable") || msg.includes("transferable (0)")) {
+      const hasReceivedWork = articlesToSubmit.some((article) => {
+        const fresh = getArticleForValidation(article);
+        return (fresh.floorQuantities?.finalChecking?.received ?? 0) > 0;
+      });
+      if (
+        (msg.includes("exceeds transferable") || msg.includes("transferable (0)")) &&
+        (!hasReceivedWork || msg.includes("transferable (0)"))
+      ) {
         reportSubmitError("Transfer requires received work. Accept the container first (scan container → Accept Article Quantity).");
       } else if (msg.includes("No received work")) {
         reportSubmitError("Transfer requires received work. Accept the container first (scan container → Accept Article Quantity).");
