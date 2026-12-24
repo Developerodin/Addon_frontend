@@ -12,10 +12,10 @@ import vendorProductionFlowService, {
 } from "@/shared/services/vendorProductionFlowService";
 import { getStyleCodesByVendorCode, type StyleCodeByVendorRow } from "@/shared/services/productService";
 import { resolveVendorCodeForStyleLookup } from "../../branding/brandingFloorUtils";
-import { allowedStyleCodeIdsFromInbound } from "../../final-checking/finalCheckingInboundAggregates";
 import {
+  brandForStyleCodeId,
   brandLabelForStyleId,
-  buildBrandSelectOptions,
+  buildBrandSelectOptionsFromInbound,
   styleOptionId,
   toVendorTransferItems,
   type TransferredStyleRowDraft,
@@ -90,11 +90,6 @@ export function VendorDispatchProcessDrawer({
   const inboundForStyles = useMemo(
     () => dispatchStyleInboundReceivedData(effectiveFlow),
     [effectiveFlow],
-  );
-
-  const allowedStyleCodeIds = useMemo(
-    () => allowedStyleCodeIdsFromInbound(inboundForStyles),
-    [inboundForStyles],
   );
 
   const lockedTotal = useMemo(
@@ -186,21 +181,9 @@ export function VendorDispatchProcessDrawer({
     });
   }, [open, styleOptions]);
 
-  const filteredStyleOptions = useMemo(() => {
-    if (!allowedStyleCodeIds.size) return styleOptions;
-    return styleOptions.filter((s) => {
-      const sid = styleOptionId(s);
-      return sid && allowedStyleCodeIds.has(sid);
-    });
-  }, [styleOptions, allowedStyleCodeIds]);
-
   const brandSelectOptions = useMemo(
-    () =>
-      buildBrandSelectOptions(
-        styleOptions,
-        allowedStyleCodeIds.size ? allowedStyleCodeIds : undefined,
-      ),
-    [styleOptions, allowedStyleCodeIds],
+    () => buildBrandSelectOptionsFromInbound(inboundForStyles, styleOptions),
+    [inboundForStyles, styleOptions],
   );
 
   const updateRow = (index: number, patch: Partial<TransferredStyleRowDraft>) => {
@@ -222,11 +205,9 @@ export function VendorDispatchProcessDrawer({
       updateRow(index, { styleCodeId: "", brand: "" });
       return;
     }
-    const list = filteredStyleOptions.length ? filteredStyleOptions : styleOptions;
-    const opt = list.find((o) => styleOptionId(o) === styleId);
     updateRow(index, {
       styleCodeId: styleId,
-      brand: (opt?.brand ?? "").trim(),
+      brand: brandForStyleCodeId(styleId, styleOptions, inboundForStyles),
     });
   };
 
@@ -294,8 +275,7 @@ export function VendorDispatchProcessDrawer({
       return;
     }
     const newRows = rows.slice(lockedCount);
-    const list = filteredStyleOptions.length ? filteredStyleOptions : styleOptions;
-    const items = toVendorTransferItems(newRows, list);
+    const items = toVendorTransferItems(newRows, styleOptions);
     const sum = items.reduce((s, i) => s + i.transferred, 0);
     if (sum <= 0) {
       toast.error("Enter new style line quantities > 0 before staging on a container.");

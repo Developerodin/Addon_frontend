@@ -56,6 +56,67 @@ export function buildBrandSelectOptions(
 }
 
 /**
+ * Brand dropdown options for dispatch receive/stage pickers.
+ * Prefers inbound received lines so a later catalog style-id change cannot empty the picker.
+ * Falls back to the vendor catalog when inbound has no usable style ids.
+ *
+ * @param inbound - Received style/brand lines from the previous floor
+ * @param styleOptions - Current vendor-code catalog styles
+ */
+export function buildBrandSelectOptionsFromInbound(
+  inbound: ReceivedDataRow[] | undefined,
+  styleOptions: StyleCodeByVendorRow[],
+): BrandSelectOption[] {
+  const seenBrands = new Set<string>();
+  const out: BrandSelectOption[] = [];
+
+  for (const row of inbound ?? []) {
+    const qty = Math.max(0, Number(row.transferred) || 0);
+    if (qty <= 0) continue;
+    const styleCodeId = String(row.styleCode ?? "").trim();
+    if (!styleCodeId) continue;
+    const catalogBrand =
+      styleOptions.find((s) => styleOptionId(s) === styleCodeId)?.brand?.trim() ?? "";
+    const brand = (row.brand ?? "").trim() || catalogBrand;
+    if (!brand || seenBrands.has(brand)) continue;
+    seenBrands.add(brand);
+    out.push({ brand, styleCodeId });
+  }
+
+  if (out.length) {
+    return out.sort((a, b) => a.brand.localeCompare(b.brand));
+  }
+
+  const allowed = new Set(
+    (inbound ?? [])
+      .map((row) => String(row.styleCode ?? "").trim())
+      .filter(Boolean),
+  );
+  return buildBrandSelectOptions(styleOptions, allowed.size ? allowed : undefined);
+}
+
+/**
+ * Resolves the brand for a selected style id from inbound first, then catalog.
+ *
+ * @param styleCodeId - Selected style master id
+ * @param styleOptions - Current vendor-code catalog styles
+ * @param inbound - Optional inbound lines used when catalog lookup misses
+ */
+export function brandForStyleCodeId(
+  styleCodeId: string,
+  styleOptions: StyleCodeByVendorRow[],
+  inbound?: ReceivedDataRow[],
+): string {
+  const sid = styleCodeId.trim();
+  if (!sid) return "";
+  const inboundBrand = (inbound ?? [])
+    .find((row) => String(row.styleCode ?? "").trim() === sid)
+    ?.brand?.trim();
+  if (inboundBrand) return inboundBrand;
+  return styleOptions.find((s) => styleOptionId(s) === sid)?.brand?.trim() ?? "";
+}
+
+/**
  * Display label for a stored style id — brand only (no style code).
  * @param styleOptions - Style catalog for lookup
  * @param styleCodeId - Stored style master id

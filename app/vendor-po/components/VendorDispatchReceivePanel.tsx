@@ -13,9 +13,9 @@ import vendorProductionFlowService, {
 } from "@/shared/services/vendorProductionFlowService";
 import { getStyleCodesByVendorCode, type StyleCodeByVendorRow } from "@/shared/services/productService";
 import { resolveVendorCodeForStyleLookup } from "../branding/brandingFloorUtils";
-import { allowedStyleCodeIdsFromInbound } from "../final-checking/finalCheckingInboundAggregates";
 import {
-  buildBrandSelectOptions,
+  brandForStyleCodeId,
+  buildBrandSelectOptionsFromInbound,
   styleOptionId,
   toVendorTransferItems,
   type TransferredStyleRowDraft,
@@ -135,26 +135,11 @@ export function VendorDispatchReceivePanel({
     });
   }, [styleOptions]);
 
-  const allowedStyleCodeIds = useMemo(
-    () => allowedStyleCodeIdsFromInbound(flow?.floorQuantities?.finalChecking?.receivedData ?? []),
-    [flow?.floorQuantities?.finalChecking?.receivedData],
-  );
-
-  const filteredStyleOptions = useMemo(() => {
-    if (!allowedStyleCodeIds.size) return styleOptions;
-    return styleOptions.filter((s) => {
-      const sid = styleOptionId(s);
-      return sid && allowedStyleCodeIds.has(sid);
-    });
-  }, [styleOptions, allowedStyleCodeIds]);
+  const inboundForStyles = flow?.floorQuantities?.finalChecking?.receivedData ?? [];
 
   const brandSelectOptions = useMemo(
-    () =>
-      buildBrandSelectOptions(
-        styleOptions,
-        allowedStyleCodeIds.size ? allowedStyleCodeIds : undefined,
-      ),
-    [styleOptions, allowedStyleCodeIds],
+    () => buildBrandSelectOptionsFromInbound(inboundForStyles, styleOptions),
+    [inboundForStyles, styleOptions],
   );
 
   const updateRow = (index: number, patch: Partial<TransferredStyleRowDraft>) => {
@@ -174,11 +159,9 @@ export function VendorDispatchReceivePanel({
       updateRow(index, { styleCodeId: "", brand: "" });
       return;
     }
-    const list = filteredStyleOptions.length ? filteredStyleOptions : styleOptions;
-    const opt = list.find((o) => styleOptionId(o) === styleId);
     updateRow(index, {
       styleCodeId: styleId,
-      brand: (opt?.brand ?? "").trim(),
+      brand: brandForStyleCodeId(styleId, styleOptions, inboundForStyles),
     });
   };
 
@@ -219,8 +202,7 @@ export function VendorDispatchReceivePanel({
     let vendorReceive: VendorReceiveAcceptPayload = { ...flowKey };
 
     if (useStyleLines) {
-      const list = filteredStyleOptions.length ? filteredStyleOptions : styleOptions;
-      const rawItems = toVendorTransferItems(rows, list);
+      const rawItems = toVendorTransferItems(rows, styleOptions);
       const transferItems = rawItems
         .filter((t) => (Number(t.transferred) || 0) > 0)
         .map((t) => ({
@@ -334,9 +316,9 @@ export function VendorDispatchReceivePanel({
         </div>
       ) : (
         <div className="space-y-2">
-          {allowedStyleCodeIds.size > 0 && brandSelectOptions.length === 0 && !styleListBusy ? (
+          {flow && brandSelectOptions.length === 0 && !styleListBusy ? (
             <p className="text-[10px] text-amber-800 bg-amber-50 border border-amber-100 rounded p-2">
-              Inbound style ids do not match catalog — try refreshing or pick from full list below.
+              No inbound brands available for this batch. Refresh styles or receive without brand lines.
             </p>
           ) : null}
           {rows.map((row, index) => (
