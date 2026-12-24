@@ -28,6 +28,11 @@ import {
   type ProductionOrderItem,
 } from "@/shared/services/machineOrderAssignmentService";
 import { containersMasterService, hasActiveItems } from "@/shared/services/containersMasterService";
+import {
+  submitFloorTransferAndStage,
+  toastTransferAndStageError,
+} from "@/shared/utils/floorTransferAndStage.util";
+import type { TransferAndStageArticleUpdate } from "@/shared/services/productionService";
 import { machinesService } from "@/shared/services/machinesService";
 import { QZTrayLoader, QZTrayStatus, QZTrayUntrustedWarning, QZTrayRequestBlocked } from "@/shared/components/qzTray";
 import { printContainerLabels, isQZLoaded, type PrinterInfo } from "@/shared/utils/qzTray";
@@ -1220,7 +1225,7 @@ const KnittingFloorSupervisorPage = () => {
 
   const handleUpdateSubmit = async (
     weight?: number,
-    options?: { deferClose?: boolean }
+    options?: { deferClose?: boolean; persist?: boolean }
   ): Promise<boolean> => {
     if (!selectedOrder) return false;
 
@@ -1262,6 +1267,10 @@ const KnittingFloorSupervisorPage = () => {
         toast.error(`${article.articleNumber ?? articleId}: ${HALF_STEP_QTY_ERROR}`);
         return false;
       }
+    }
+
+    if (options?.persist === false) {
+      return true;
     }
 
     const ok = await persistKnittingProgressUpdates(weight);
@@ -2680,37 +2689,65 @@ const KnittingFloorSupervisorPage = () => {
                         setContainerSubmitting(true);
                         try {
                           const w = pendingWeightForContainer;
-                          const progressOk = await handleUpdateSubmit(w, { deferClose: true });
+                          const progressOk = await handleUpdateSubmit(w, { deferClose: true, persist: false });
                           if (!progressOk) {
                             return;
                           }
-
-                          if (containerFetched?.activeItems?.length) {
-                            await containersMasterService.updateByBarcode(barcode, {
-                              addItem: { article: activeArticleMongoId, quantity: qty },
-                            });
-                          } else {
-                            await containersMasterService.updateByBarcode(barcode, {
-                              activeFloor: floor,
-                              activeItems: [{ article: activeArticleMongoId, quantity: qty }],
+                          const userId = String(user?.id ?? user?._id ?? "");
+                          if (!userId || !selectedOrder) {
+                            toast.error("User session required to update order.");
+                            return;
+                          }
+                          const readOnlyFrom = updateModalReadOnlyFromIndex ?? selectedOrder.articles.length;
+                          const machineIdFromModal = updateModalAssignment
+                            ? machineIdFromAssignmentMachine(updateModalAssignment.machine)
+                            : null;
+                          const articlesPayload: TransferAndStageArticleUpdate[] = [];
+                          let weightApplied = false;
+                          for (let idx = 0; idx < readOnlyFrom; idx++) {
+                            const rowArticle = selectedOrder.articles[idx];
+                            const rowId = rowArticle?.id || rowArticle?._id;
+                            if (!rowId) continue;
+                            const update = updateData[rowId];
+                            if (!update) continue;
+                            const knitInc = update.completedQuantity ?? 0;
+                            const m4Inc = update.m4Quantity ?? 0;
+                            if (knitInc <= 0 && m4Inc <= 0) continue;
+                            const currentM4Quantity = rowArticle.floorQuantities?.knitting?.m4Quantity || 0;
+                            const previousWeight = rowArticle.floorQuantities?.knitting?.weight ?? 0;
+                            const userEnteredWeight =
+                              !weightApplied && w != null && !Number.isNaN(w) ? w : 0;
+                            if (userEnteredWeight > 0) weightApplied = true;
+                            articlesPayload.push({
+                              articleId: String(rowArticle._id || rowArticle.id),
+                              completedQuantity: update.completedQuantity,
+                              remarks: update.remarks,
+                              m4Quantity: currentM4Quantity + (update.m4Quantity ?? 0),
+                              weight: previousWeight + userEnteredWeight,
+                              userId,
+                              floorSupervisorId: userId,
+                              ...(machineIdFromModal ? { machineId: machineIdFromModal } : {}),
                             });
                           }
-                          toast.success('Knitting saved and container updated');
+                          const bagHasItems = Boolean(containerFetched?.activeItems?.length);
+                          await submitFloorTransferAndStage({
+                            floor: "Knitting",
+                            orderId: selectedOrder.id,
+                            articles: articlesPayload,
+                            barcode,
+                            activeFloor: floor,
+                            newRows: [{ article: activeArticleMongoId, quantity: qty }],
+                            ...(bagHasItems
+                              ? { addItem: { article: activeArticleMongoId, quantity: qty } }
+                              : { replace: true }),
+                          });
+                          toast.success("Order updated and container staged");
                           closeUpdateModal();
                           if (activeTab === 'orders') void loadOrders();
                           else if (activeTab === 'article-view') void loadArticleViewOrders();
                           setMachineViewRefreshTrigger((prev) => prev + 1);
                         } catch (err) {
-                          const msg = err instanceof Error ? err.message : String(err);
-                          if (msg.includes('404') || msg.includes('not found')) {
-                            toast.error('Container not found for this barcode');
-                          } else if (msg.includes('400') || msg.includes('Validation')) {
-                            toast.error('Invalid data (check article id and floor)');
-                          } else {
-                            toast.error(
-                              `Knitting was saved but container update failed: ${msg}. Re-open this machine and fix the container.`
-                            );
-                          }
+                          toastTransferAndStageError(err);
                         } finally {
                           setContainerSubmitting(false);
                         }

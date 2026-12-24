@@ -14,6 +14,7 @@ import {
   type UpdateContainerBody,
 } from "@/shared/services/containersMasterService";
 import BulkCreateContainersModal from "./components/BulkCreateContainersModal";
+import ContainerLogsDrawer from "./components/ContainerLogsDrawer";
 import { QZTrayLoader, QZTrayStatus, QZTrayUntrustedWarning, QZTrayRequestBlocked } from "@/shared/components/qzTray";
 import { printContainerLabels, connectQZ, getDefaultPrinter, isQZLoaded } from "@/shared/utils/qzTrayOther";
 
@@ -61,6 +62,7 @@ const ContainersMasterPage = () => {
   const [showActiveItemsDrawer, setShowActiveItemsDrawer] = useState(false);
   const [activeItemsContainer, setActiveItemsContainer] = useState<ContainerMaster | null>(null);
   const [activeItemsDrawerLoading, setActiveItemsDrawerLoading] = useState(false);
+  const [logsContainer, setLogsContainer] = useState<ContainerMaster | null>(null);
   const [printSelectedIds, setPrintSelectedIds] = useState<string[]>([]);
   const [isPrinting, setIsPrinting] = useState(false);
   const [printSettings, setPrintSettings] = useState({
@@ -616,6 +618,15 @@ const ContainersMasterPage = () => {
                             <i className="ri-eye-line text-xs"></i>
                           </button>
                         )}
+                        <button
+                          type="button"
+                          onClick={() => setLogsContainer(row)}
+                          className="w-7 h-7 flex items-center justify-center bg-purple-50 text-purple-600 border border-purple-100 rounded hover:bg-purple-100 transition-colors"
+                          title="View container logs"
+                          aria-label={`View logs for container ${row.containerName || row.barcode}`}
+                        >
+                          <i className="ri-history-line text-xs" aria-hidden />
+                        </button>
                         <button type="button" onClick={() => openEditModal(row)} className="w-7 h-7 flex items-center justify-center bg-emerald-50 text-emerald-400 border border-emerald-100 rounded hover:bg-emerald-100 transition-colors" title="Edit">
                           <i className="ri-pencil-line text-xs"></i>
                         </button>
@@ -730,6 +741,8 @@ const ContainersMasterPage = () => {
           </div>
         </div>
       )}
+
+      <ContainerLogsDrawer container={logsContainer} onClose={() => setLogsContainer(null)} />
 
       {/* Active Items drawer */}
       {showActiveItemsDrawer && activeItemsContainer && (

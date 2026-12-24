@@ -20,6 +20,11 @@ import {
   buildStagedActiveItemsPayload,
   type ContainerActiveItem,
 } from "@/shared/services/containersMasterService";
+import {
+  submitFloorTransferAndStage,
+  buildCompletedQtyTransferArticles,
+  toastTransferAndStageError,
+} from "@/shared/utils/floorTransferAndStage.util";
 import { useProductionArticleQrScan } from "@/shared/hooks/useProductionArticleQrScan";
 import ArticleQrScanDrawer from "@/shared/components/production/ArticleQrScanDrawer";
 import { teamMasterService, type TeamMaster } from "@/shared/services/teamMasterService";
@@ -1172,18 +1177,27 @@ const WashingFloorSupervisorPage = () => {
                     }
                     setUpdateContainerSubmitting(true);
                     try {
-                      await containersMasterService.updateByBarcode(barcode, { activeFloor: floor, activeItems: staged.activeItems });
-                      toast.success("Container updated");
+                      const articlesPayload = buildCompletedQtyTransferArticles(selectedOrder.articles, updateData);
+                      await submitFloorTransferAndStage({
+                        floor: "Washing",
+                        orderId: selectedOrder.id,
+                        articles: articlesPayload,
+                        barcode,
+                        activeFloor: floor,
+                        existingItems: updateContainerFetched?.activeItems as ContainerActiveItem[] | undefined,
+                        newRows,
+                      });
+                      toast.success("Order updated and container staged");
                       setShowUpdateContainerModal(false);
                       setUpdateContainerBarcode("");
                       setUpdateContainerCheckStatus("idle");
                       setUpdateContainerFetched(null);
-                      setUpdateContainerSubmitting(false);
-                      handleUpdateSubmit();
+                      closeUpdateModal();
+                      void loadFloorOrdersCatalog();
                     } catch (err) {
+                      toastTransferAndStageError(err);
+                    } finally {
                       setUpdateContainerSubmitting(false);
-                      const msg = err instanceof Error ? err.message : String(err);
-                      if (!msg.includes("404")) toast.error(msg);
                     }
                   }}
                 >

@@ -36,6 +36,64 @@ export interface ContainerActiveItem {
   };
 }
 
+export type ContainerMovementEvent =
+  | 'staged'
+  | 'unstaged'
+  | 'accept_snapshot'
+  | 'accepted'
+  | 'accept_skipped'
+  | 'cleared'
+  | 'reset';
+
+/** One append-only container ledger row from GET /containers-masters/movements */
+export interface ContainerMovementLog {
+  _id?: string;
+  id?: string;
+  event: ContainerMovementEvent | string;
+  batchId?: string;
+  containerId?: string;
+  containerName?: string;
+  barcode?: string;
+  floor?: string;
+  articleId?: string | null;
+  articleNumber?: string;
+  orderId?: string | null;
+  orderNumber?: string;
+  vendorProductionFlowId?: string | null;
+  qtyOnBag: number;
+  qtyCredited?: number;
+  qtyDelta?: number;
+  userId?: string;
+  userName?: string;
+  userEmail?: string;
+  remarks?: string;
+  timestamp: string;
+  createdAt?: string;
+}
+
+export interface ContainerMovementsQuery {
+  containerId?: string;
+  barcode?: string;
+  containerName?: string;
+  articleId?: string;
+  articleNumber?: string;
+  orderNumber?: string;
+  event?: ContainerMovementEvent | string;
+  from?: string;
+  to?: string;
+  sortBy?: string;
+  limit?: number;
+  page?: number;
+}
+
+export interface PaginatedContainerMovements {
+  results: ContainerMovementLog[];
+  page: number;
+  limit: number;
+  totalPages: number;
+  totalResults: number;
+}
+
 /** Normalized row for PATCH / merge helpers */
 export type ActiveItemPatchRow = {
   article?: string;
@@ -505,6 +563,28 @@ class ContainersMasterService {
     }
     if (res.status === 204) return {} as T;
     return (await res.json()) as T;
+  }
+
+  /**
+   * GET /movements — append-only container qty ledger for one bag or a filtered search.
+   * @param params Query filters. Prefer containerId so reused barcodes still resolve.
+   */
+  async getMovements(params?: ContainerMovementsQuery): Promise<PaginatedContainerMovements> {
+    const sp = new URLSearchParams();
+    if (params?.containerId) sp.append('containerId', params.containerId);
+    if (params?.barcode) sp.append('barcode', params.barcode);
+    if (params?.containerName) sp.append('containerName', params.containerName);
+    if (params?.articleId) sp.append('articleId', params.articleId);
+    if (params?.articleNumber) sp.append('articleNumber', params.articleNumber);
+    if (params?.orderNumber) sp.append('orderNumber', params.orderNumber);
+    if (params?.event) sp.append('event', params.event);
+    if (params?.from) sp.append('from', params.from);
+    if (params?.to) sp.append('to', params.to);
+    if (params?.sortBy) sp.append('sortBy', params.sortBy);
+    if (params?.page != null) sp.append('page', String(params.page));
+    if (params?.limit != null) sp.append('limit', String(params.limit));
+    const q = sp.toString() ? `?${sp.toString()}` : '';
+    return this.request<PaginatedContainerMovements>(`/movements${q}`);
   }
 
   async list(params?: ContainersListParams): Promise<PaginatedContainers> {

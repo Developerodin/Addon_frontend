@@ -1,5 +1,6 @@
-import type { Article, ArticleProcess } from "@/shared/services/productionService";
+import type { Article, ArticleProcess, TransferAndStageArticleUpdate } from "@/shared/services/productionService";
 import type { BrandTransferLine } from "@/shared/utils/brandTransfer.util";
+import { prepareBrandTransferItemsForSubmit } from "@/shared/utils/brandTransfer.util";
 import {
   articleHasFloorInProcess,
   formatProcessFlowLabel,
@@ -124,4 +125,65 @@ export function validateFinalCheckingProcessFlow(
     }
   }
   return null;
+}
+
+/**
+ * Build Final Checking progress payloads for the combined transfer-and-stage API.
+ * Throws when a transfer row is missing brand or received work.
+ */
+export function buildFinalCheckingTransferAndStageArticles(
+  articles: Article[],
+  updateData: Record<string, UpdateDataEntry | undefined>,
+  transferM2M3M4: Record<string, TransferM2M3M4Entry | undefined>,
+  userId: string,
+  getTransferTotal: (items: Array<{ transferred?: number }>) => number
+): TransferAndStageArticleUpdate[] {
+  const rows: TransferAndStageArticleUpdate[] = [];
+  for (const article of articles) {
+    const articleId = String(article._id || article.id || "");
+    const formId = String(article.id || article._id || "");
+    if (!articleId || !formId) continue;
+    const update = updateData[formId] ?? updateData[articleId];
+    if (!update) continue;
+    const transfer = transferM2M3M4[formId] ?? transferM2M3M4[articleId];
+    const transferTotal = getTransferTotal(update.transferItems ?? []);
+    const m1QcDelta = transferTotal > 0 ? transferTotal : (update.m1Quantity ?? 0);
+    const m2Delta = transfer?.m2 ?? 0;
+    const m3Delta = transfer?.m3 ?? 0;
+    const m4Delta = transfer?.m4 ?? 0;
+    const hasQtyChange = m1QcDelta > 0 || m2Delta > 0 || m3Delta > 0 || m4Delta > 0;
+    const validItems = prepareBrandTransferItemsForSubmit(
+      update.transferItems ?? [],
+      transferTotal,
+      article.floorQuantities?.finalChecking?.receivedData as BrandTransferLine[],
+      article.floorQuantities?.finalChecking?.transferredData as BrandTransferLine[]
+    );
+    if (transferTotal > 0 && validItems.length === 0) {
+      throw new Error("Transfer requires a brand. Select brand or ensure received brand breakdown exists.");
+    }
+    const hasTransfer = validItems.length > 0;
+    const hasProgressChange =
+      update.remarks !== (article.remarks || "") ||
+      hasTransfer ||
+      update.repairStatus !== article.repairStatus ||
+      update.repairRemarks !== (article.repairRemarks || "");
+    if (!hasProgressChange && !hasQtyChange) continue;
+    if (hasTransfer && (article.floorQuantities?.finalChecking?.received ?? 0) <= 0) {
+      throw new Error("Transfer requires received work. Accept the container first (scan container → Accept Article Quantity).");
+    }
+    rows.push({
+      articleId,
+      remarks: update.remarks,
+      repairStatus: update.repairStatus,
+      repairRemarks: update.repairRemarks,
+      userId,
+      floorSupervisorId: userId,
+      ...(hasTransfer ? { transferredData: validItems } : {}),
+      ...(hasQtyChange && m1QcDelta > 0 ? { m1Quantity: m1QcDelta } : {}),
+      ...(hasQtyChange && m2Delta > 0 ? { m2Quantity: m2Delta } : {}),
+      ...(hasQtyChange && m3Delta > 0 ? { m3Quantity: m3Delta } : {}),
+      ...(hasQtyChange && m4Delta > 0 ? { m4Quantity: m4Delta } : {}),
+    });
+  }
+  return rows;
 }

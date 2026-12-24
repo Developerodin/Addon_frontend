@@ -30,6 +30,11 @@ import {
   buildStagedActiveItemsPayload,
   type ContainerActiveItem,
 } from "@/shared/services/containersMasterService";
+import {
+  submitFloorTransferAndStage,
+  buildQcTransferAndStageArticles,
+  toastTransferAndStageError,
+} from "@/shared/utils/floorTransferAndStage.util";
 import { useProductionArticleQrScan } from "@/shared/hooks/useProductionArticleQrScan";
 import ArticleQrScanDrawer from "@/shared/components/production/ArticleQrScanDrawer";
 import { teamMasterService, type TeamMaster, PRODUCTION_FLOORS } from "@/shared/services/teamMasterService";
@@ -1565,19 +1570,35 @@ const CheckingFloorSupervisorPage = () => {
                   }
                   setUpdateContainerSubmitting(true);
                   try {
-                    await containersMasterService.updateByBarcode(barcode, { activeFloor: floor, activeItems: staged.activeItems });
-                    toast.success("Container updated");
+                    const articlesPayload = buildQcTransferAndStageArticles(
+                      selectedOrder.articles,
+                      updateData,
+                      transferM2M3M4,
+                    );
+                    await submitFloorTransferAndStage({
+                      floor: "Checking",
+                      orderId: getOrderRefId(selectedOrder),
+                      articles: articlesPayload,
+                      barcode,
+                      activeFloor: floor,
+                      existingItems: updateContainerFetched?.activeItems as ContainerActiveItem[] | undefined,
+                      newRows,
+                    });
+                    toast.success("Order updated and container staged");
                     setShowUpdateContainerModal(false);
                     setUpdateContainerBarcode("");
                     setUpdateContainerCheckStatus("idle");
                     setUpdateContainerFetched(null);
-                    setUpdateContainerSubmitting(false);
-                    handleUpdateSubmit();
+                    const orderId = getOrderRefId(selectedOrder);
+                    void loadFloorOrdersCatalog();
+                    const freshOrder = await fetchFreshOrderForDrawer(orderId, selectedOrder);
+                    if (freshOrder) {
+                      refreshUpdateDrawerFromOrder(freshOrder);
+                    }
                   } catch (err) {
+                    toastTransferAndStageError(err);
+                  } finally {
                     setUpdateContainerSubmitting(false);
-                    const msg = err instanceof Error ? err.message : String(err);
-                    if (msg.includes("404")) toast.error("Container not found");
-                    else toast.error(msg);
                   }
                 }}
                 className="flex items-center gap-1.5 px-3 py-1.5 bg-blue-600 text-white text-[11px] font-bold rounded hover:bg-blue-700 disabled:opacity-50"

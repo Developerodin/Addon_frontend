@@ -220,6 +220,30 @@ export interface RevertFloorTransferRequest {
   m4Quantity?: number;
 }
 
+export interface TransferAndStageArticleUpdate extends UpdateArticleProgressRequest {
+  articleId: string;
+  inspectedQuantity?: number;
+  /** Checking / Secondary Checking qty uses qualityInspection on the server. */
+  qualityInspection?: boolean;
+}
+
+export interface TransferAndStageRequest {
+  restageOnly?: boolean;
+  articles?: TransferAndStageArticleUpdate[];
+  container: {
+    barcode: string;
+    activeFloor: string;
+    skipPatch?: boolean;
+    addItem?: { article: string; quantity: number };
+    activeItems?: Array<{ article: string; quantity: number }>;
+  };
+}
+
+export interface TransferAndStageResponse {
+  articles: Article[];
+  container: unknown;
+}
+
 export interface TransferArticleRequest {
   orderId: string;
   articleId: string;
@@ -1284,6 +1308,21 @@ class ProductionService {
     });
   }
 
+  /**
+   * POST /floors/:floor/orders/:orderId/transfer-and-stage
+   * Updates articles and stages the outbound container in one request.
+   */
+  async transferAndStage(
+    floor: string,
+    orderId: string,
+    payload: TransferAndStageRequest
+  ): Promise<ApiResponse<TransferAndStageResponse>> {
+    return this.request<TransferAndStageResponse>(`/floors/${floor}/orders/${orderId}/transfer-and-stage`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
   /** POST /articles/:articleId/revert-floor-transfer – undo transfer when container staging fails. */
   async revertFloorTransfer(
     articleId: string,
@@ -1983,3 +2022,15 @@ class ProductionService {
 }
 
 export const productionService = new ProductionService();
+
+/**
+ * Recreate the production client when Fast Refresh keeps an old singleton
+ * that does not have methods added later in this session.
+ * @returns Live ProductionService instance with current class methods
+ */
+export function getProductionService(): typeof productionService {
+  if (typeof productionService.transferAndStage === "function") {
+    return productionService;
+  }
+  return new ProductionService();
+}

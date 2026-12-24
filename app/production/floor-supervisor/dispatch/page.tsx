@@ -33,10 +33,14 @@ import {
   containersMasterService,
   containerAcceptMessage,
   hasActiveItems,
-  buildStagedActiveItemsPayload,
   groupContainerArticlesForDisplay,
   type ContainerActiveItem,
 } from "@/shared/services/containersMasterService";
+import {
+  submitFloorTransferAndStage,
+  buildBrandTransferAndStageArticles,
+  toastTransferAndStageError,
+} from "@/shared/utils/floorTransferAndStage.util";
 import { useProductionArticleQrScan } from "@/shared/hooks/useProductionArticleQrScan";
 import ArticleQrScanDrawer from "@/shared/components/production/ArticleQrScanDrawer";
 import { teamMasterService, type TeamMaster, PRODUCTION_FLOORS } from "@/shared/services/teamMasterService";
@@ -1445,23 +1449,34 @@ const DispatchFloorSupervisorPage = () => {
                   try {
                     const existingItems = updateContainerFetched?.activeItems as ContainerActiveItem[] | undefined;
                     const containerReplace = !(existingItems?.length);
-                    const stagedPayload = buildStagedActiveItemsPayload(existingItems, newRows, {
-                      replace: containerReplace,
-                    });
-                    if (!stagedPayload.ok) {
-                      toast.error(
-                        stagedPayload.reason === "duplicate-article"
-                          ? "Article already in this container. Use another container or clear it first."
-                          : "Invalid container items",
-                      );
+                    const userId = String(user?.id ?? user?._id ?? "");
+                    if (!userId) {
+                      toast.error("User session required. Please log in again.");
                       return;
                     }
-                    await handleUpdateSubmit();
-                    await containersMasterService.updateByBarcode(barcode, {
+                    const articlesPayload = buildBrandTransferAndStageArticles(
+                      selectedOrder.articles,
+                      updateData,
+                      userId,
+                      (_article, items) => toBrandOnlyTransferItems(items.map((item) => ({
+                        transferred: item.transferred ?? 0,
+                        styleCode: item.styleCode,
+                        brand: item.brand,
+                      }))),
+                    );
+                    await submitFloorTransferAndStage({
+                      floor: "Dispatch",
+                      orderId: selectedOrder.id,
+                      articles: articlesPayload,
+                      barcode,
                       activeFloor: floor,
-                      activeItems: stagedPayload.activeItems,
+                      existingItems,
+                      newRows,
+                      replace: containerReplace,
                     });
                     toast.success("Order updated and container staged");
+                    closeUpdateModal();
+                    void loadFloorOrdersCatalog();
                     setShowUpdateContainerModal(false);
                     setUpdateContainerBarcode("");
                     setUpdateContainerArticleId("");
@@ -1470,9 +1485,7 @@ const DispatchFloorSupervisorPage = () => {
                     setUpdateContainerCheckStatus("idle");
                     setUpdateContainerFetched(null);
                   } catch (err) {
-                    const msg = err instanceof Error ? err.message : String(err);
-                    if (msg.includes("404")) toast.error("Container not found");
-                    else toast.error(msg);
+                    toastTransferAndStageError(err);
                   } finally {
                     setUpdateContainerSubmitting(false);
                   }

@@ -29,6 +29,11 @@ import {
   buildStagedActiveItemsPayload,
   type ContainerActiveItem,
 } from "@/shared/services/containersMasterService";
+import {
+  submitFloorTransferAndStage,
+  buildBrandTransferAndStageArticles,
+  toastTransferAndStageError,
+} from "@/shared/utils/floorTransferAndStage.util";
 import { useProductionArticleQrScan } from "@/shared/hooks/useProductionArticleQrScan";
 import ArticleQrScanDrawer from "@/shared/components/production/ArticleQrScanDrawer";
 import { teamMasterService, type TeamMaster, PRODUCTION_FLOORS } from "@/shared/services/teamMasterService";
@@ -1055,18 +1060,41 @@ const ReBoardingFloorSupervisorPage = () => {
                     }
                     setUpdateContainerSubmitting(true);
                     try {
-                      await containersMasterService.updateByBarcode(barcode, { activeFloor: floor, activeItems: staged.activeItems });
-                      toast.success("Container updated");
+                      const userId = String(user?.id ?? user?._id ?? "");
+                      if (!userId) {
+                        toast.error("User session required for transfer. Please log in again.");
+                        return;
+                      }
+                      const articlesPayload = buildBrandTransferAndStageArticles(
+                        selectedOrder.articles as any,
+                        updateData,
+                        userId,
+                        (_article, items) => toBrandOnlyTransferItems(items.map((item) => ({
+                          transferred: item.transferred ?? 0,
+                          styleCode: item.styleCode,
+                          brand: item.brand,
+                        }))),
+                      );
+                      await submitFloorTransferAndStage({
+                        floor: "Re-Boarding",
+                        orderId: selectedOrder.id,
+                        articles: articlesPayload,
+                        barcode,
+                        activeFloor: floor,
+                        existingItems: updateContainerFetched?.activeItems as ContainerActiveItem[] | undefined,
+                        newRows,
+                      });
+                      toast.success("Order updated and container staged");
                       setShowUpdateContainerModal(false);
                       setUpdateContainerBarcode("");
                       setUpdateContainerCheckStatus("idle");
                       setUpdateContainerFetched(null);
-                      setUpdateContainerSubmitting(false);
-                      handleUpdateSubmit();
+                      closeUpdateModal();
+                      void loadFloorOrdersCatalog();
                     } catch (err) {
+                      toastTransferAndStageError(err);
+                    } finally {
                       setUpdateContainerSubmitting(false);
-                      const msg = err instanceof Error ? err.message : String(err);
-                      if (!msg.includes("404")) toast.error(msg);
                     }
                   }}
                 >{updateContainerSubmitting ? "..." : "Update & submit order"}</button>

@@ -4,7 +4,7 @@ import { useSelector } from "react-redux";
 import Seo from "@/shared/layout-components/seo/seo";
 import { toast } from "react-hot-toast";
 import HelpIcon from "@/shared/components/HelpIcon";
-import { productionService, ProductionOrder, FloorOrderFilters, Article } from "@/shared/services/productionService";
+import { productionService, getProductionService, ProductionOrder, FloorOrderFilters, Article } from "@/shared/services/productionService";
 import { isAbortError } from "@/shared/services/floorCatalogLoad";
 import { API_BASE_URL } from "@/shared/data/utilities/api";
 import NumericInput from "@/shared/utils/numericInput";
@@ -22,6 +22,7 @@ import {
   resolveArticlesToSubmit,
   validateFinalCheckingProcessFlow,
   ensureArticlesHaveProcesses,
+  buildFinalCheckingTransferAndStageArticles,
   type FinalCheckingSubmitSnapshot,
 } from "./finalCheckingSubmit.util";
 import ReceivedQuantityDisplay from "@/shared/components/production/ReceivedQuantityDisplay";
@@ -1853,8 +1854,6 @@ const FinalCheckingFloorSupervisorPage = () => {
                   if (newRows.some((i) => !i.article)) { toast.error("Invalid article id"); return; }
                   setUpdateContainerSubmitting(true);
                   setUpdateSubmitError(null);
-                  let orderSubmitAttempted = isRestageOnly;
-                  let submitSnapshots: FinalCheckingSubmitSnapshot[] = [];
                   try {
                     const containerNow = await containersMasterService.getByBarcode(barcode);
                     const existingItems = containerNow.activeItems as ContainerActiveItem[] | undefined;
@@ -1879,27 +1878,49 @@ const FinalCheckingFloorSupervisorPage = () => {
                     const activeFloorNorm = (containerNow.activeFloor ?? "").trim().toLowerCase();
                     const skipContainerPatch =
                       alreadyStaged && activeFloorNorm === floor.trim().toLowerCase();
-
-                    if (!isRestageOnly) {
-                      orderSubmitAttempted = true;
-                      submitSnapshots = await handleUpdateSubmit({
-                        closeDrawer: false,
-                        articles: modalArticles,
-                      });
+                    if (!skipContainerPatch && (!staged.ok || !staged.activeItems)) {
+                      reportSubmitError("Invalid container items");
+                      return;
                     }
 
-                    if (!skipContainerPatch) {
-                      if (!staged.ok || !staged.activeItems) {
-                        reportSubmitError("Invalid container items");
-                        if (submitSnapshots.length > 0) {
-                          await revertSubmitSnapshots(submitSnapshots);
-                        }
-                        return;
+                    const userId = user?.id ?? user?._id;
+                    if (!isRestageOnly && !userId) {
+                      reportSubmitError("User session required for transfer. Please log in again.");
+                      return;
+                    }
+
+                    const articlesPayload = isRestageOnly
+                      ? []
+                      : buildFinalCheckingTransferAndStageArticles(
+                          modalArticles,
+                          updateData,
+                          transferM2M3M4,
+                          String(userId),
+                          getTransferTotal
+                        );
+
+                    const productionClient = getProductionService();
+                    if (typeof productionClient.transferAndStage !== "function") {
+                      reportSubmitError("This Final Checking page is running an old build. Hard refresh, then submit again.");
+                      return;
+                    }
+
+                    const response = await productionClient.transferAndStage(
+                      "FinalChecking",
+                      getOrderRefId(selectedOrder),
+                      {
+                        restageOnly: isRestageOnly,
+                        articles: articlesPayload,
+                        container: {
+                          barcode,
+                          activeFloor: floor,
+                          skipPatch: skipContainerPatch,
+                          activeItems: staged.activeItems ?? newRows,
+                        },
                       }
-                      await containersMasterService.updateByBarcode(barcode, {
-                        activeFloor: floor,
-                        activeItems: staged.activeItems,
-                      });
+                    );
+                    if (!response.success) {
+                      throw new Error(response.error?.message || "Failed to update order and stage container");
                     }
 
                     closeContainerStagingModal();
@@ -1909,24 +1930,20 @@ const FinalCheckingFloorSupervisorPage = () => {
                         ? "Container staged for Dispatch — scan same barcode on Dispatch and accept"
                         : "Order updated and container staged"
                     );
+                    void loadFloorOrdersCatalog();
                   } catch (err) {
                     const msg = getProductionSubmitErrorMessage(err);
-                    if (submitSnapshots.length > 0) {
-                      try {
-                        await revertSubmitSnapshots(submitSnapshots);
-                        if (orderSubmitAttempted && !isRestageOnly) {
-                          reportSubmitError(
-                            "Transfer rolled back — container could not be staged. Fix the issue and retry."
-                          );
-                        }
-                      } catch (revertErr) {
-                        reportSubmitError(
-                          getProductionSubmitErrorMessage(revertErr) ||
-                            "Transfer recorded but rollback failed — contact support"
-                        );
-                      }
-                    } else if (!orderSubmitAttempted) {
-                      reportSubmitError(msg.includes("404") ? "Container not found" : msg || "Failed to load container");
+                    reportSubmitError(
+                      msg.includes("404")
+                        ? "Container not found"
+                        : msg || (isRestageOnly ? "Failed to stage container" : "Transfer and container stage failed")
+                    );
+                    try {
+                      const orderId = getOrderRefId(selectedOrder);
+                      const freshOrder = await fetchFreshOrderForDrawer(orderId, selectedOrder);
+                      if (freshOrder) refreshUpdateDrawerFromOrder(freshOrder);
+                    } catch (refreshErr) {
+                      console.error("Failed to refresh Final Checking drawer after staging error:", refreshErr);
                     }
                     void loadFloorOrdersCatalog();
                   } finally {
