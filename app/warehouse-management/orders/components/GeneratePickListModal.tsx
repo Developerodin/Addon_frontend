@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useMemo } from "react";
+import React, { useEffect, useState } from "react";
+import { whmsPickListApi } from "@/shared/services/whmsService";
 import {
   effectiveWarehouseOrderFlowStatus,
   type WarehouseOrder,
@@ -25,15 +26,33 @@ export default function GeneratePickListModal({
   onClose,
 }: GeneratePickListModalProps) {
   const isCombined = orders.length > 1;
-  const totalQty = useMemo(
-    () =>
-      orders.reduce((sum, o) => {
-        const a = o.styleCodeSinglePair?.reduce((s, r) => s + (Number(r.quantity) || 0), 0) ?? 0;
-        const b = o.styleCodeMultiPair?.reduce((s, r) => s + (Number(r.quantity) || 0), 0) ?? 0;
-        return sum + a + b;
-      }, 0),
-    [orders],
-  );
+  const [pickTotal, setPickTotal] = useState<{ key: string; total?: number; error?: boolean } | null>(null);
+  const orderKey = orders.map((o) => o.id).join(",");
+
+  // Saved pick rows contain physical quantities after pack conversion.
+  useEffect(() => {
+    if (!open || !orderKey) return;
+    let cancelled = false;
+    setPickTotal(null);
+    void (async () => {
+      try {
+        const lists = await Promise.all(
+          orderKey.split(",").map((id) => whmsPickListApi.getByOrder(id)),
+        );
+        const total = lists.flat().reduce(
+          (sum, row) => sum + (Number(row.quantity ?? row.requiredQuantity) || 0),
+          0,
+        );
+        if (!cancelled) setPickTotal({ key: orderKey, total });
+      } catch (error) {
+        console.error("Failed to load pick quantity for selected orders:", error);
+        if (!cancelled) setPickTotal({ key: orderKey, error: true });
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [open, orderKey]);
 
   if (!open) return null;
 
@@ -75,8 +94,15 @@ export default function GeneratePickListModal({
               ))}
             </ul>
           </div>
-          <p className="text-[11px] text-gray-500">
-            Total units across selected orders: <strong className="text-gray-800">{totalQty}</strong>
+          <p className="text-[11px] text-gray-500" aria-live="polite">
+            Total quantity to pick across selected orders:{" "}
+            <strong className="text-gray-800">
+              {pickTotal?.key !== orderKey
+                ? "Loading…"
+                : pickTotal.error
+                  ? "Unavailable"
+                  : pickTotal.total}
+            </strong>
           </p>
         </div>
 

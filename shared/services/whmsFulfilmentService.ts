@@ -149,6 +149,8 @@ export interface ScanSessionItem {
   pairStyleCode?: string;
   /** Multipair pack EAN — scan this to credit all children in the pair. */
   pairEanCode?: string;
+  /** Number of this child style code inside one pack. */
+  packUnits?: number;
   expectedQty: number;
   scannedQty: number;
   status: ScanItemStatus;

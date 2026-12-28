@@ -561,6 +561,7 @@ export default function WarehouseOrderForm({
                 <input
                   className={inputClass}
                   inputMode="numeric"
+                  aria-label="Quantity"
                   value={String(r.quantity ?? 0)}
                   onChange={(e) =>
                     setS((p) => ({

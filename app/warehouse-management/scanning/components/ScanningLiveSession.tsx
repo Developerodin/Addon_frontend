@@ -10,7 +10,11 @@ import {
   whmsPickListBatches,
   type OrderBatchInfo,
 } from "@/shared/services/whmsPickListBatchService";
-import { buildScanDisplayGroups, resolvePairStyleCode } from "../utils/scanSessionDisplayGroups";
+import {
+  buildScanDisplayGroups,
+  isMultiPairScanItem,
+  resolvePairStyleCode,
+} from "../utils/scanSessionDisplayGroups";
 import { findClientScanTargets } from "../utils/findScanTargets";
 import ScanProgressTable from "./ScanProgressTable";
 
@@ -61,10 +65,19 @@ export default function ScanningLiveSession({
     const targets = findClientScanTargets(session.items, code);
 
     if (targets.length) {
+      const isPackScan =
+        isMultiPairScanItem(targets[0]) &&
+        targets.some(
+          (item) =>
+            String(item.pairEanCode || "").trim() === code ||
+            String(item.pairStyleCode || "").trim() === code ||
+            String(item.skuCode || "").trim() === code,
+        );
       const remainders = targets.map((item) => {
         const expected = Number(item.expectedQty || 0);
         const current = Number(item.scannedQty || 0);
-        return Math.max(0, expected - current);
+        const units = isPackScan ? Math.max(1, Number(item.packUnits || 1)) : 1;
+        return Math.floor(Math.max(0, expected - current) / units);
       });
       const minRemaining = Math.min(...remainders);
       const label =
@@ -93,9 +106,22 @@ export default function ScanningLiveSession({
       const scannedItems = res.scannedItems?.length ? res.scannedItems : [res.scannedItem];
       const pairLabel = res.pairStyleCode || (scannedItems.length > 1 ? resolvePairStyleCode(scannedItems[0]) : "");
 
-      if (scannedItems.length > 1 && pairLabel) {
+      const firstScanned = scannedItems[0];
+      const scannedWholePack =
+        Boolean(pairLabel) &&
+        Boolean(firstScanned) &&
+        [firstScanned.pairEanCode, firstScanned.pairStyleCode, firstScanned.skuCode]
+          .map((value) => String(value || "").trim())
+          .includes(code);
+      if ((scannedItems.length > 1 || scannedWholePack) && pairLabel) {
         const excess = scannedItems.some((item) => item.status === "excess");
-        const msg = `Pair ${pairLabel}: +${qty} on ${scannedItems.length} styles`;
+        const added = scannedItems.reduce((sum, item) => {
+          const before = session.items.find(
+            (previous) => (previous.id || previous._id) === (item.id || item._id),
+          );
+          return sum + Number(item.scannedQty || 0) - Number(before?.scannedQty || 0);
+        }, 0);
+        const msg = `Pair ${pairLabel}: +${added} pairs across ${scannedItems.length} styles`;
         if (excess) toast.error(`${msg} — EXCESS`);
         else toast.success(msg);
       } else {
