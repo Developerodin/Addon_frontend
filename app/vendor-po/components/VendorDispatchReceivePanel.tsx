@@ -20,8 +20,18 @@ import {
   toVendorTransferItems,
   type TransferredStyleRowDraft,
 } from "../utils/transferredStyleRows";
+import { getVendorActiveItems } from "../utils/vendorContainerItems";
+import { mapActiveItemToDisplay } from "../utils/vendorContainerDisplay";
+import { getVendorItemFlowId } from "../utils/vendorContainerStaging";
+import { apiErrorMessage } from "@/shared/utils/apiErrorMessage";
 
 const MONGO_ID_RE = /^[a-f0-9]{24}$/i;
+
+/** Staged qty of one article, or of the only article when no id is given. */
+function stagedQtyOf(container: ContainerMaster, flowId: string): number {
+  const item = getVendorActiveItems(container).find((row) => getVendorItemFlowId(row) === flowId);
+  return Math.max(0, Math.floor(Number(item?.quantity ?? container.quantity ?? 0)));
+}
 
 type Props = {
   container: ContainerMaster;
@@ -30,7 +40,8 @@ type Props = {
 };
 
 /**
- * Dispatch-floor accept: POST …/accept with `vendorReceive` (total qty and/or style lines), mirroring Final QC patterns.
+ * Dispatch-floor accept: POST …/accept. Every article in the container is received as staged, unless the user
+ * corrects the qty or brand lines of one article, which is then sent as `vendorReceive`.
  */
 export function VendorDispatchReceivePanel({
   container,
@@ -58,6 +69,7 @@ export function VendorDispatchReceivePanel({
   useEffect(() => {
     setSelectedFlowId(flowIds.length > 1 ? "" : flowIds[0] ?? "");
     setManualFlowId("");
+    setUseStyleLines(false);
     setQtyInput(String(Math.max(0, Math.floor(Number(container.quantity ?? 0))) || ""));
   }, [container.barcode, flowIds.join("|")]);
 
@@ -66,6 +78,29 @@ export function VendorDispatchReceivePanel({
     if (flowIds.length > 1) return selectedFlowId.trim();
     return manualFlowId.trim();
   }, [flowIds, selectedFlowId, manualFlowId]);
+
+  /** Several articles and none picked for a correction: receive everything as staged. */
+  const acceptAllAsStaged = flowIds.length > 1 && !selectedFlowId;
+
+  const articleOptions = useMemo(
+    () =>
+      getVendorActiveItems(container).map((item) => {
+        const line = mapActiveItemToDisplay(item);
+        return {
+          id: getVendorItemFlowId(item),
+          label: `${line.vpoNumber} · ${line.vendorCode} · ${line.qty.toLocaleString()} pcs`,
+        };
+      }),
+    [container],
+  );
+
+  /** Pick the article to correct and start from its own staged qty. */
+  const onArticleSelect = (flowId: string) => {
+    setSelectedFlowId(flowId);
+    setUseStyleLines(false);
+    setRows([{ styleCodeId: "", brand: "", transferred: 0 }]);
+    setQtyInput(flowId ? String(stagedQtyOf(container, flowId) || "") : "");
+  };
 
   const loadFlowAndStyles = useCallback(async () => {
     const id = effectiveFlowId;
@@ -180,7 +215,6 @@ export function VendorDispatchReceivePanel({
     if (flowIds.length === 1) return {};
     if (flowIds.length > 1) {
       const id = selectedFlowId.trim();
-      if (!id) return { error: "Select which vendor batch this bag belongs to." };
       if (!MONGO_ID_RE.test(id)) return { error: "Invalid batch id." };
       return { vendorProductionFlow: id };
     }
@@ -199,9 +233,11 @@ export function VendorDispatchReceivePanel({
       return;
     }
 
-    let vendorReceive: VendorReceiveAcceptPayload = { ...flowKey };
+    let vendorReceive: VendorReceiveAcceptPayload | undefined = { ...flowKey };
 
-    if (useStyleLines) {
+    if (acceptAllAsStaged) {
+      vendorReceive = undefined;
+    } else if (useStyleLines) {
       const rawItems = toVendorTransferItems(rows, styleOptions);
       const transferItems = rawItems
         .filter((t) => (Number(t.transferred) || 0) > 0)
@@ -225,21 +261,22 @@ export function VendorDispatchReceivePanel({
         toast.error("Enter a received quantity (≥ 1) or switch to style lines.");
         return;
       }
-      vendorReceive = { ...vendorReceive, quantity: n };
+      // Unchanged qty is not a correction. Sending it would drop the brand lines staged with the bag.
+      const unchanged = flowIds.length > 0 && n === stagedQtyOf(container, effectiveFlowId);
+      vendorReceive = unchanged ? undefined : { ...vendorReceive, quantity: n };
     }
 
     setAcceptLoading(true);
     try {
-      await containersMasterService.acceptByBarcode(container.barcode.trim(), { vendorReceive });
-      try {
-        await containersMasterService.clearActiveByBarcode(container.barcode.trim());
-      } catch {
-        /* best-effort */
-      }
+      // Accept also empties the container, so nothing has to be cleared after it.
+      await containersMasterService.acceptByBarcode(
+        container.barcode.trim(),
+        vendorReceive ? { vendorReceive } : undefined,
+      );
       toast.success("Accepted on Dispatch. WHMS inward lines still require promote + count there.");
       await onAccepted();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to accept");
+      toast.error(apiErrorMessage(err, "Failed to accept"));
     } finally {
       setAcceptLoading(false);
     }
@@ -256,20 +293,26 @@ export function VendorDispatchReceivePanel({
 
       {flowIds.length > 1 ? (
         <div className="space-y-1">
-          <label className="block text-[11px] font-medium text-[#495057]">Vendor batch for this bag</label>
+          <label htmlFor="vendor-dispatch-article" className="block text-[11px] font-medium text-[#495057]">
+            Correct the qty of one article (optional)
+          </label>
           <select
+            id="vendor-dispatch-article"
             value={selectedFlowId}
-            onChange={(e) => setSelectedFlowId(e.target.value)}
+            onChange={(e) => onArticleSelect(e.target.value)}
             disabled={acceptLoading}
             className="w-full border border-gray-200 rounded pl-2 pr-2 py-1.5 text-[11px] font-medium focus:ring-0 focus:border-purple-300"
           >
-            <option value="">Select batch…</option>
-            {flowIds.map((id) => (
-              <option key={id} value={id}>
-                {id.slice(-8)}
+            <option value="">No correction — accept all {flowIds.length} articles as staged</option>
+            {articleOptions.map((option) => (
+              <option key={option.id} value={option.id}>
+                {option.label}
               </option>
             ))}
           </select>
+          {selectedFlowId ? (
+            <p className="text-[10px] text-gray-600">The other articles are accepted as staged.</p>
+          ) : null}
         </div>
       ) : null}
 
@@ -290,92 +333,96 @@ export function VendorDispatchReceivePanel({
         </div>
       ) : null}
 
-      <label className="flex items-center gap-2 text-[11px] font-medium text-gray-800 cursor-pointer">
-        <input
-          type="checkbox"
-          checked={useStyleLines}
-          onChange={(e) => setUseStyleLines(e.target.checked)}
-          disabled={acceptLoading || styleListBusy}
-          className="rounded border-gray-300"
-        />
-        Brand lines (like Final QC)
-      </label>
+      {acceptAllAsStaged ? null : (
+        <>
+          <label className="flex items-center gap-2 text-[11px] font-medium text-gray-800 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={useStyleLines}
+              onChange={(e) => setUseStyleLines(e.target.checked)}
+              disabled={acceptLoading || styleListBusy}
+              className="rounded border-gray-300"
+            />
+            Brand lines (like Final QC)
+          </label>
 
-      {!useStyleLines ? (
-        <div className="space-y-1">
-          <label className="block text-[11px] font-medium text-[#495057]">Received quantity</label>
-          <input
-            type="number"
-            min={1}
-            step={1}
-            value={qtyInput}
-            onChange={(e) => setQtyInput(e.target.value)}
-            disabled={acceptLoading}
-            className="w-full border border-gray-200 rounded pl-3 pr-3 py-1.5 text-[11px] font-medium focus:ring-0 focus:border-purple-300"
-          />
-        </div>
-      ) : (
-        <div className="space-y-2">
-          {flow && brandSelectOptions.length === 0 && !styleListBusy ? (
-            <p className="text-[10px] text-amber-800 bg-amber-50 border border-amber-100 rounded p-2">
-              No inbound brands available for this batch. Refresh styles or receive without brand lines.
-            </p>
-          ) : null}
-          {rows.map((row, index) => (
-            <div
-              key={index}
-              className="grid grid-cols-1 gap-2 border border-gray-100 rounded-lg p-2 bg-gray-50/80 sm:grid-cols-[1fr_minmax(0,88px)_auto]"
-            >
-              <div>
-                <label className="block text-[10px] font-medium text-gray-600 mb-0.5">Brand</label>
-                <select
-                  value={row.styleCodeId}
-                  onChange={(e) => onStyleSelect(index, e.target.value)}
-                  disabled={acceptLoading || styleListBusy}
-                  className="w-full border border-gray-200 rounded px-2 py-1 text-[11px] font-medium focus:ring-0 focus:border-purple-300"
-                  aria-label="Select brand"
-                >
-                  <option value="">Select brand…</option>
-                  {brandSelectOptions.map((opt) => (
-                    <option key={opt.styleCodeId} value={opt.styleCodeId}>
-                      {opt.brand}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label className="block text-[10px] font-medium text-gray-600 mb-0.5">Qty</label>
-                <input
-                  type="number"
-                  min={0}
-                  step={1}
-                  value={row.transferred || ""}
-                  onChange={(e) => updateRow(index, { transferred: Math.max(0, Number(e.target.value) || 0) })}
-                  disabled={acceptLoading || styleListBusy}
-                  className="w-full border border-gray-200 rounded px-2 py-1 text-[11px] font-medium text-right tabular-nums"
-                />
-              </div>
-              <div className="flex items-end justify-end gap-1">
-                <button
-                  type="button"
-                  onClick={() => removeRow(index)}
-                  disabled={acceptLoading || rows.length <= 1}
-                  className="px-2 py-1 text-[10px] font-bold rounded border border-gray-200 bg-white text-gray-600 hover:bg-gray-50 disabled:opacity-40"
-                >
-                  Remove
-                </button>
-              </div>
+          {!useStyleLines ? (
+            <div className="space-y-1">
+              <label className="block text-[11px] font-medium text-[#495057]">Received quantity</label>
+              <input
+                type="number"
+                min={1}
+                step={1}
+                value={qtyInput}
+                onChange={(e) => setQtyInput(e.target.value)}
+                disabled={acceptLoading}
+                className="w-full border border-gray-200 rounded pl-3 pr-3 py-1.5 text-[11px] font-medium focus:ring-0 focus:border-purple-300"
+              />
             </div>
-          ))}
-          <button
-            type="button"
-            onClick={addRow}
-            disabled={acceptLoading || styleListBusy}
-            className="text-[10px] font-bold text-purple-700 hover:text-purple-900"
-          >
-            + Add line
-          </button>
-        </div>
+          ) : (
+            <div className="space-y-2">
+              {flow && brandSelectOptions.length === 0 && !styleListBusy ? (
+                <p className="text-[10px] text-amber-800 bg-amber-50 border border-amber-100 rounded p-2">
+                  No inbound brands available for this batch. Refresh styles or receive without brand lines.
+                </p>
+              ) : null}
+              {rows.map((row, index) => (
+                <div
+                  key={index}
+                  className="grid grid-cols-1 gap-2 border border-gray-100 rounded-lg p-2 bg-gray-50/80 sm:grid-cols-[1fr_minmax(0,88px)_auto]"
+                >
+                  <div>
+                    <label className="block text-[10px] font-medium text-gray-600 mb-0.5">Brand</label>
+                    <select
+                      value={row.styleCodeId}
+                      onChange={(e) => onStyleSelect(index, e.target.value)}
+                      disabled={acceptLoading || styleListBusy}
+                      className="w-full border border-gray-200 rounded px-2 py-1 text-[11px] font-medium focus:ring-0 focus:border-purple-300"
+                      aria-label="Select brand"
+                    >
+                      <option value="">Select brand…</option>
+                      {brandSelectOptions.map((opt) => (
+                        <option key={opt.styleCodeId} value={opt.styleCodeId}>
+                          {opt.brand}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-medium text-gray-600 mb-0.5">Qty</label>
+                    <input
+                      type="number"
+                      min={0}
+                      step={1}
+                      value={row.transferred || ""}
+                      onChange={(e) => updateRow(index, { transferred: Math.max(0, Number(e.target.value) || 0) })}
+                      disabled={acceptLoading || styleListBusy}
+                      className="w-full border border-gray-200 rounded px-2 py-1 text-[11px] font-medium text-right tabular-nums"
+                    />
+                  </div>
+                  <div className="flex items-end justify-end gap-1">
+                    <button
+                      type="button"
+                      onClick={() => removeRow(index)}
+                      disabled={acceptLoading || rows.length <= 1}
+                      className="px-2 py-1 text-[10px] font-bold rounded border border-gray-200 bg-white text-gray-600 hover:bg-gray-50 disabled:opacity-40"
+                    >
+                      Remove
+                    </button>
+                  </div>
+                </div>
+              ))}
+              <button
+                type="button"
+                onClick={addRow}
+                disabled={acceptLoading || styleListBusy}
+                className="text-[10px] font-bold text-purple-700 hover:text-purple-900"
+              >
+                + Add line
+              </button>
+            </div>
+          )}
+        </>
       )}
 
       <button

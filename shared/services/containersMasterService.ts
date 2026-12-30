@@ -60,6 +60,10 @@ export interface ContainerMovementLog {
   orderId?: string | null;
   orderNumber?: string;
   vendorProductionFlowId?: string | null;
+  /** Vendor rows only: filled by the API from the vendor flow. */
+  productName?: string;
+  /** Vendor rows only: filled by the API from the vendor flow. */
+  vendorName?: string;
   qtyOnBag: number;
   qtyCredited?: number;
   qtyDelta?: number;

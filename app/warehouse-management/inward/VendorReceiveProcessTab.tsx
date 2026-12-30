@@ -3,6 +3,7 @@
 import React, { useCallback, useState } from "react";
 import { toast } from "react-hot-toast";
 import { containersMasterService } from "@/shared/services/containersMasterService";
+import { apiErrorMessage } from "@/shared/utils/apiErrorMessage";
 
 /**
  * WHMS inward: complete vendor dispatch handoff by scanning the staged bag and posting an empty container accept
@@ -20,16 +21,12 @@ export default function VendorReceiveProcessTab() {
     }
     setLoading(true);
     try {
+      // Accept also empties the container, so nothing has to be cleared after it.
       await containersMasterService.acceptByBarcode(b);
-      try {
-        await containersMasterService.clearActiveByBarcode(b);
-      } catch {
-        /* best-effort */
-      }
       toast.success("Handoff accepted. Inward lines should update per server rules.");
       setBarcode("");
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Accept failed");
+      toast.error(apiErrorMessage(e, "Accept failed"));
     } finally {
       setLoading(false);
     }

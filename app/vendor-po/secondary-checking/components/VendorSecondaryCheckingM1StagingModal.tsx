@@ -7,13 +7,14 @@ import vendorProductionFlowService, {
 } from "@/shared/services/vendorProductionFlowService";
 import {
   containersMasterService,
-  getContainerArticles,
-  hasActiveItems,
   type ContainerMaster,
 } from "@/shared/services/containersMasterService";
 import { containerRef } from "../utils/m1Staging";
 import type { SecondaryCheckingFloorPatchBody } from "../utils/buildSecondaryCheckingPatch";
 import { VendorStagingBatchHeader } from "../../components/VendorFlowBatchLabels";
+import { VendorContainerStageStatus } from "../../components/VendorContainerStageStatus";
+import { getVendorStageBlock } from "../../utils/vendorContainerStaging";
+import { apiErrorMessage } from "@/shared/utils/apiErrorMessage";
 
 const Z_BACK = 100;
 const Z_PANEL = 110;
@@ -29,7 +30,7 @@ type Props = {
   pendingPatch: PendingSecondaryCheckingPatch | null;
   /** Resolved totals after this save (saved + deltas); pendingPatch carries incremental qty + repair. */
   displayTotals: { m1: number; m2: number; m3: number; vm4: number } | null;
-  /** When true, Save requires an empty container and runs transfer after PATCH. */
+  /** When true, Save requires a usable container and runs transfer after PATCH. */
   requireContainerScan: boolean;
   /** Client hint: M1 − m1Transferred before PATCH (for copy in UI). */
   plannedTransferQtyHint: number;
@@ -40,7 +41,7 @@ type Props = {
 
 /**
  * APIs run here only (not on the process drawer Save): PATCH secondary checking, then optional
- * transfer to Branding when an empty container was scanned.
+ * transfer to Branding when a usable container was scanned.
  */
 export function VendorSecondaryCheckingM1StagingModal({
   open,
@@ -58,7 +59,6 @@ export function VendorSecondaryCheckingM1StagingModal({
   const [scanLoading, setScanLoading] = useState(false);
   const [scannedContainer, setScannedContainer] =
     useState<ContainerMaster | null>(null);
-  const [scanBlockReason, setScanBlockReason] = useState<string | null>(null);
   const [submitLoading, setSubmitLoading] = useState(false);
   const [successBarcode, setSuccessBarcode] = useState<string | undefined>();
 
@@ -66,7 +66,6 @@ export function VendorSecondaryCheckingM1StagingModal({
     setStep("form");
     setScanBarcode("");
     setScannedContainer(null);
-    setScanBlockReason(null);
     setSuccessBarcode(undefined);
   }, []);
 
@@ -81,6 +80,7 @@ export function VendorSecondaryCheckingM1StagingModal({
   };
 
   const lookupContainer = async () => {
+    if (!baselineFlow) return;
     const b = scanBarcode.trim();
     if (!b) {
       toast.error("Scan or enter container barcode");
@@ -88,31 +88,18 @@ export function VendorSecondaryCheckingM1StagingModal({
     }
     setScanLoading(true);
     setScannedContainer(null);
-    setScanBlockReason(null);
     try {
       const c = await containersMasterService.getByBarcode(b);
-      // Always show the scanned container, even if it's unusable.
+      // Show the container even when it cannot be used, so the user sees what is inside.
       setScannedContainer(c);
-      if (hasActiveItems(c)) {
-        const activeCount = Array.isArray(c.activeItems) ? c.activeItems.length : 0;
-        const reason = `Not empty: activeFloor=\"${c.activeFloor ?? "—"}\", activeItems=${activeCount}, qty=${Number(
-          c.quantity ?? 0,
-        ).toLocaleString()}`;
-        setScanBlockReason(reason);
-        toast.error(
-          "This container is not empty. Use an empty container with no active stock.",
-        );
+      const block = getVendorStageBlock(c, baselineFlow.id, "Branding");
+      if (block) {
+        toast.error(block);
         return;
       }
-      if (!containerRef(c)) {
-        const reason = "Missing usable container reference (barcode/id) for staging.";
-        setScanBlockReason(reason);
-        toast.error("Container has no barcode or id for transfer.");
-        return;
-      }
-      toast.success("Empty container verified — save to apply and stage");
+      toast.success("Container verified — save to apply and stage");
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Container not found");
+      toast.error(apiErrorMessage(e, "Container not found"));
     } finally {
       setScanLoading(false);
     }
@@ -139,15 +126,16 @@ export function VendorSecondaryCheckingM1StagingModal({
 
   const persistAndTransfer = async () => {
     if (!baselineFlow || !pendingPatch) return;
-    if (requireContainerScan && !scannedContainer) {
-      toast.error("Load an empty container first");
+    if (!scannedContainer) {
+      toast.error("Load a container first");
       return;
     }
-    if (hasActiveItems(scannedContainer!)) {
-      toast.error(scanBlockReason || "Container must be empty.");
+    const block = getVendorStageBlock(scannedContainer, baselineFlow.id, "Branding");
+    if (block) {
+      toast.error(block);
       return;
     }
-    const ref = containerRef(scannedContainer!);
+    const ref = containerRef(scannedContainer);
     if (!ref) {
       toast.error("Missing container reference");
       return;
@@ -181,12 +169,10 @@ export function VendorSecondaryCheckingM1StagingModal({
 
   if (!open || !baselineFlow || !pendingPatch || !displayTotals) return null;
 
-  const articles = scannedContainer ? getContainerArticles(scannedContainer) : [];
+  const stageBlock = scannedContainer
+    ? getVendorStageBlock(scannedContainer, baselineFlow.id, "Branding")
+    : null;
   const d = displayTotals;
-  const canStage =
-    Boolean(scannedContainer) &&
-    !hasActiveItems(scannedContainer) &&
-    Boolean(containerRef(scannedContainer));
 
   return (
     <>
@@ -345,42 +331,21 @@ export function VendorSecondaryCheckingM1StagingModal({
                     <dt className="text-gray-500">Reported qty</dt>
                     <dd>{(scannedContainer.quantity ?? 0).toLocaleString()}</dd>
                   </dl>
-                  {articles.length > 0 ? (
-                    <p className="text-red-700 font-semibold">
-                      This container has active line items — cannot use.
-                    </p>
-                  ) : (
-                    <p className="text-emerald-800 font-semibold">
-                      Empty — save will update quantities then stage M1 to
-                      Branding.
-                    </p>
-                  )}
-                  {scanBlockReason ? (
-                    <div className="rounded border border-amber-300 bg-amber-50 p-2 text-amber-900">
-                      <div className="font-bold text-[10px] uppercase tracking-wide">
-                        Blocked
-                      </div>
-                      <div className="font-mono break-words">{scanBlockReason}</div>
-                    </div>
-                  ) : null}
+                  <VendorContainerStageStatus
+                    container={scannedContainer}
+                    block={stageBlock}
+                    targetFloor="Branding"
+                  />
                   <button
                     type="button"
                     disabled={
-                      submitLoading ||
-                      hasActiveItems(scannedContainer) ||
-                      !scannedContainer
+                      submitLoading || Boolean(stageBlock)
                     }
                     onClick={() => void persistAndTransfer()}
                     className="w-full px-3 py-2 text-[12px] font-bold rounded bg-purple-600 text-white hover:bg-purple-700 disabled:opacity-50"
                   >
                     {submitLoading ? "Saving…" : "Save — update & stage"}
                   </button>
-                  {!canStage ? (
-                    <p className="text-[10px] text-gray-700">
-                      Pick an <strong>empty</strong> Active container (no active items).
-                      This modal will not stage onto a “dirty” bag.
-                    </p>
-                  ) : null}
                 </div>
               )}
 

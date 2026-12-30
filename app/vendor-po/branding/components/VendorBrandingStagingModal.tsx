@@ -8,13 +8,14 @@ import vendorProductionFlowService, {
 } from "@/shared/services/vendorProductionFlowService";
 import {
   containersMasterService,
-  getContainerArticles,
-  hasActiveItems,
   type ContainerMaster,
 } from "@/shared/services/containersMasterService";
 import { containerRef } from "../../secondary-checking/utils/m1Staging";
 import { formatTransferredRowLabel, resolveBrandingStageTargetLabel } from "../../utils/transferredStyleRows";
 import { VendorStagingBatchHeader } from "../../components/VendorFlowBatchLabels";
+import { VendorContainerStageStatus } from "../../components/VendorContainerStageStatus";
+import { getVendorStageBlock } from "../../utils/vendorContainerStaging";
+import { apiErrorMessage } from "@/shared/utils/apiErrorMessage";
 
 const Z_BACK = 100;
 const Z_PANEL = 110;
@@ -77,6 +78,7 @@ export function VendorBrandingStagingModal({
   };
 
   const lookupContainer = async () => {
+    if (!baselineFlow) return;
     const b = scanBarcode.trim();
     if (!b) {
       toast.error("Scan or enter container barcode");
@@ -86,20 +88,16 @@ export function VendorBrandingStagingModal({
     setScannedContainer(null);
     try {
       const c = await containersMasterService.getByBarcode(b);
-      if (hasActiveItems(c)) {
-        toast.error(
-          "This container is not empty. Use an empty container with no active stock.",
-        );
-        return;
-      }
-      if (!containerRef(c)) {
-        toast.error("Container has no barcode or id for transfer.");
-        return;
-      }
+      // Show the container even when it cannot be used, so the user sees what is inside.
       setScannedContainer(c);
-      toast.success("Empty container verified — save to apply and stage");
+      const block = getVendorStageBlock(c, baselineFlow.id, destinationLabel);
+      if (block) {
+        toast.error(block);
+        return;
+      }
+      toast.success("Container verified — save to apply and stage");
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Container not found");
+      toast.error(apiErrorMessage(e, "Container not found"));
     } finally {
       setScanLoading(false);
     }
@@ -108,11 +106,12 @@ export function VendorBrandingStagingModal({
   const persistAndTransfer = async () => {
     if (!baselineFlow || !pendingPatch) return;
     if (!scannedContainer) {
-      toast.error("Load an empty container first");
+      toast.error("Load a container first");
       return;
     }
-    if (hasActiveItems(scannedContainer)) {
-      toast.error("Container must be empty.");
+    const block = getVendorStageBlock(scannedContainer, baselineFlow.id, destinationLabel);
+    if (block) {
+      toast.error(block);
       return;
     }
     const ref = containerRef(scannedContainer);
@@ -150,7 +149,9 @@ export function VendorBrandingStagingModal({
 
   if (!open || !baselineFlow || !pendingPatch) return null;
 
-  const articles = scannedContainer ? getContainerArticles(scannedContainer) : [];
+  const stageBlock = scannedContainer
+    ? getVendorStageBlock(scannedContainer, baselineFlow.id, destinationLabel)
+    : null;
   const lines = pendingPatch.transferredData.filter(
     (r) => (Number(r.transferred) || 0) > 0,
   );
@@ -323,22 +324,15 @@ export function VendorBrandingStagingModal({
                     <dt className="text-gray-500">Reported qty</dt>
                     <dd>{(scannedContainer.quantity ?? 0).toLocaleString()}</dd>
                   </dl>
-                  {articles.length > 0 ? (
-                    <p className="text-red-700 font-semibold">
-                      This container has active line items — cannot use.
-                    </p>
-                  ) : (
-                    <p className="text-emerald-800 font-semibold">
-                      Empty — save sends delta transferredData, existingContainerBarcode,
-                      and autoTransferToNextFloor to stage {destinationLabel}.
-                    </p>
-                  )}
+                  <VendorContainerStageStatus
+                    container={scannedContainer}
+                    block={stageBlock}
+                    targetFloor={destinationLabel}
+                  />
                   <button
                     type="button"
                     disabled={
-                      submitLoading ||
-                      hasActiveItems(scannedContainer) ||
-                      !scannedContainer
+                      submitLoading || Boolean(stageBlock)
                     }
                     onClick={() => void persistAndTransfer()}
                     className="w-full px-3 py-2 text-[12px] font-bold rounded bg-purple-600 text-white hover:bg-purple-700 disabled:opacity-50"

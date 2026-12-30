@@ -111,6 +111,8 @@ export default function ContainerLogsDrawer({ container, onClose }: ContainerLog
         row.event,
         row.orderNumber,
         row.articleNumber,
+        row.productName,
+        row.vendorName,
         row.floor,
         row.userName,
         row.userId,
@@ -220,8 +222,14 @@ export default function ContainerLogsDrawer({ container, onClose }: ContainerLog
                         {EVENT_LABELS[row.event] || row.event}
                       </span>
                     </td>
-                    <td className="px-2 py-2 text-[11px] font-medium text-gray-800 border-b border-gray-100">{row.orderNumber || "—"}</td>
-                    <td className="px-2 py-2 text-[11px] font-medium text-gray-800 border-b border-gray-100">{row.articleNumber || "—"}</td>
+                    <td className="px-2 py-2 text-[11px] font-medium text-gray-800 border-b border-gray-100">
+                      <div>{row.orderNumber || "—"}</div>
+                      {row.vendorName ? <div className="text-[10px] text-gray-400">{row.vendorName}</div> : null}
+                    </td>
+                    <td className="px-2 py-2 text-[11px] font-medium text-gray-800 border-b border-gray-100">
+                      <div>{row.articleNumber || "—"}</div>
+                      {row.productName ? <div className="text-[10px] text-gray-400">{row.productName}</div> : null}
+                    </td>
                     <td className="px-2 py-2 text-[11px] text-right font-medium text-gray-900 border-b border-gray-100">{formatQty(row.qtyOnBag)}</td>
                     <td className="px-2 py-2 text-[11px] text-right text-gray-700 border-b border-gray-100">{formatQty(row.qtyDelta)}</td>
                     <td className="px-2 py-2 text-[11px] text-gray-700 border-b border-gray-100">{row.floor || "—"}</td>

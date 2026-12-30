@@ -113,10 +113,13 @@ export default function WarehouseScanContainerDrawer({ open, onClose, onAccepted
     setAcceptLoading(true);
     try {
       await containersMasterService.acceptByBarcode(scanned.container.barcode);
-      try {
-        await containersMasterService.clearActiveByBarcode(scanned.container.barcode);
-      } catch {
-        /* best-effort */
+      // Accept already emptied a vendor container. Clearing again could wipe what someone staged since.
+      if (!scanned.vendorItems.length) {
+        try {
+          await containersMasterService.clearActiveByBarcode(scanned.container.barcode);
+        } catch (clearError) {
+          console.warn("Container clear after accept failed", clearError);
+        }
       }
       toast.success("Article quantity accepted on Warehouse. Refresh lists to see updates.");
       reset();

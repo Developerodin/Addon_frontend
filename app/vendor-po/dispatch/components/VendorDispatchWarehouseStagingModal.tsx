@@ -10,14 +10,15 @@ import vendorProductionFlowService, {
 } from "@/shared/services/vendorProductionFlowService";
 import {
   containersMasterService,
-  getContainerArticles,
-  hasActiveItems,
   type ContainerMaster,
 } from "@/shared/services/containersMasterService";
 import { containerRef } from "../../secondary-checking/utils/m1Staging";
 import { formatTransferredRowLabel } from "../../utils/transferredStyleRows";
 import { rememberVendorBagProductionFlow } from "@/shared/components/production/warehouse-floor/whmsVendorBagFlowSession";
 import { VendorStagingBatchHeader } from "../../components/VendorFlowBatchLabels";
+import { VendorContainerStageStatus } from "../../components/VendorContainerStageStatus";
+import { getVendorStageBlock } from "../../utils/vendorContainerStaging";
+import { apiErrorMessage } from "@/shared/utils/apiErrorMessage";
 
 const Z_BACK = 100;
 const Z_PANEL = 110;
@@ -81,6 +82,7 @@ export function VendorDispatchWarehouseStagingModal({
    * Looks up the container and validates it's usable for warehouse staging.
    */
   const lookupContainer = async () => {
+    if (!baselineFlow) return;
     const b = scanBarcode.trim();
     if (!b) {
       toast.error("Scan or enter container barcode");
@@ -90,14 +92,16 @@ export function VendorDispatchWarehouseStagingModal({
     setScannedContainer(null);
     try {
       const c = await containersMasterService.getByBarcode(b);
-      if (!containerRef(c)) {
-        toast.error("Container has no barcode or id.");
+      // Show the container even when it cannot be used, so the user sees what is inside.
+      setScannedContainer(c);
+      const block = getVendorStageBlock(c, baselineFlow.id, "Warehouse Inward");
+      if (block) {
+        toast.error(block);
         return;
       }
-      setScannedContainer(c);
       toast.success("Container verified — save to stage for warehouse");
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Container not found");
+      toast.error(apiErrorMessage(e, "Container not found"));
     } finally {
       setScanLoading(false);
     }
@@ -110,6 +114,11 @@ export function VendorDispatchWarehouseStagingModal({
     if (!baselineFlow || !pendingPatch) return;
     if (!scannedContainer) {
       toast.error("Load a container first");
+      return;
+    }
+    const block = getVendorStageBlock(scannedContainer, baselineFlow.id, "Warehouse Inward");
+    if (block) {
+      toast.error(block);
       return;
     }
     const ref = containerRef(scannedContainer)?.trim();
@@ -158,7 +167,9 @@ export function VendorDispatchWarehouseStagingModal({
 
   if (!open || !baselineFlow || !pendingPatch) return null;
 
-  const articles = scannedContainer ? getContainerArticles(scannedContainer) : [];
+  const stageBlock = scannedContainer
+    ? getVendorStageBlock(scannedContainer, baselineFlow.id, "Warehouse Inward")
+    : null;
   const lines = transferItems.filter((r) => (Number(r.transferred) || 0) > 0);
   const totalQty = lines.reduce((s, r) => s + (Number(r.transferred) || 0), 0);
   const disp = baselineFlow.floorQuantities?.dispatch;
@@ -302,14 +313,14 @@ export function VendorDispatchWarehouseStagingModal({
                     <dt className="text-gray-500">Reported qty</dt>
                     <dd>{(scannedContainer.quantity ?? 0).toLocaleString()}</dd>
                   </dl>
-                  {articles.length > 0 && (
-                    <p className="text-[10px] text-amber-700">
-                      This container has {articles.length} active item(s) — quantity will be added.
-                    </p>
-                  )}
+                  <VendorContainerStageStatus
+                    container={scannedContainer}
+                    block={stageBlock}
+                    targetFloor="Warehouse Inward"
+                  />
                   <button
                     type="button"
-                    disabled={submitLoading || !scannedContainer}
+                    disabled={submitLoading || Boolean(stageBlock)}
                     onClick={() => void persistTransfer()}
                     className="w-full px-3 py-2 text-[12px] font-bold rounded bg-purple-600 text-white hover:bg-purple-700 disabled:opacity-50"
                   >

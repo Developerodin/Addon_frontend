@@ -1,9 +1,9 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useState } from "react";
 import { toast } from "react-hot-toast";
 import { containersMasterService } from "@/shared/services/containersMasterService";
-import { lookupVendorBagProductionFlow } from "./whmsVendorBagFlowSession";
+import { apiErrorMessage } from "@/shared/utils/apiErrorMessage";
 
 type Props = {
   open: boolean;
@@ -19,8 +19,6 @@ export default function WhmsInwardVendorBagScanDrawer({ open, onClose, onAccepte
   const [barcode, setBarcode] = useState("");
   const [loading, setLoading] = useState(false);
 
-  const linkedFlowId = useMemo(() => lookupVendorBagProductionFlow(barcode), [barcode]);
-
   useEffect(() => {
     if (!open) return;
     setBarcode("");
@@ -34,21 +32,18 @@ export default function WhmsInwardVendorBagScanDrawer({ open, onClose, onAccepte
     }
     setLoading(true);
     try {
-      await containersMasterService.acceptByBarcode(bc);
-      try {
-        await containersMasterService.clearActiveByBarcode(bc);
-      } catch {
-        /* best-effort */
-      }
+      // Accept also empties the container, so nothing has to be cleared after it.
+      const result = await containersMasterService.acceptByBarcode(bc);
+      const count = result.vendorProductionFlows?.length ?? 0;
       toast.success(
-        linkedFlowId
-          ? `Container accept completed for vendor flow ${linkedFlowId.slice(-6)}. Check Inward Received list.`
+        count > 1
+          ? `Container accepted with ${count} articles. Check Inward Received list.`
           : "Container accept completed. Check Inward Received list.",
       );
       await onAccepted?.();
       onClose();
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Accept failed");
+      toast.error(apiErrorMessage(e, "Accept failed"));
     } finally {
       setLoading(false);
     }
@@ -102,11 +97,6 @@ export default function WhmsInwardVendorBagScanDrawer({ open, onClose, onAccepte
               aria-label="Warehouse staged bag barcode"
             />
           </div>
-          {linkedFlowId ? (
-            <p className="text-[10px] text-teal-800 bg-teal-50 border border-teal-100 rounded px-2 py-1.5">
-              Linked vendor production flow: <span className="font-mono font-bold">{linkedFlowId}</span>
-            </p>
-          ) : null}
           <button
             type="button"
             disabled={loading || !barcode.trim()}

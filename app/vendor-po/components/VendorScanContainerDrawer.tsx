@@ -10,6 +10,7 @@ import {
 import { VendorDispatchReceivePanel } from "./VendorDispatchReceivePanel";
 import { VendorContainerScanLinesPanel } from "./VendorContainerScanLinesPanel";
 import { isVendorPipelineContainer } from "../utils/vendorContainerItems";
+import { apiErrorMessage } from "@/shared/utils/apiErrorMessage";
 
 function normalizeFloor(f: string | undefined): string {
   return (f ?? "").replace(/\s+/g, "").toLowerCase();
@@ -127,7 +128,7 @@ export function VendorScanContainerDrawer({
       reset();
       onClose();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to accept");
+      toast.error(apiErrorMessage(err, "Failed to accept"));
     } finally {
       setAcceptLoading(false);
     }
