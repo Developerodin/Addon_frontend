@@ -95,6 +95,35 @@ function setCachedUrl(context: WeightApiContext, url: string | null): void {
   else cachedUrl = url;
 }
 
+type WeightApiLog = Record<string, unknown>;
+
+let lastWeightFetchLog: WeightApiLog | null = null;
+
+/** Last raw scale replies, so a stale `weight` can be compared with `message`. */
+export function logWeightApi(entry: WeightApiLog): void {
+  const row = { at: new Date().toISOString(), ...entry };
+  console.log('[weight-api]', row);
+  if (typeof window === 'undefined') return;
+  const scoped = window as Window & { __weightApiLogs?: WeightApiLog[] };
+  scoped.__weightApiLogs = [...(scoped.__weightApiLogs ?? []), row].slice(-80);
+}
+
+/** Latest scale HTTP reply, for on-screen alerts on tablets that cannot open the console. */
+export function getLastWeightFetchLog(): WeightApiLog | null {
+  return lastWeightFetchLog;
+}
+
+function rememberWeightFetch(entry: WeightApiLog): void {
+  lastWeightFetchLog = { at: new Date().toISOString(), ...entry };
+  logWeightApi(entry);
+}
+
+function messageTail(message: unknown): string | null {
+  if (typeof message !== 'string' || !message.trim()) return null;
+  const lines = message.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+  return lines.length ? lines[lines.length - 1] : null;
+}
+
 /**
  * Resolve the weight API URL: try cached (memory/localStorage) first, then try each candidate.
  * Caches the first URL that responds (in memory and localStorage).
@@ -145,20 +174,61 @@ export async function getResolvedWeightApiUrl(context: WeightApiContext = 'cones
  * @param context - Which scale endpoint to use (see getResolvedWeightApiUrl).
  * Returns weight in kg or null on failure.
  */
-export async function fetchWeightLatest(context: WeightApiContext = 'cones'): Promise<number | null> {
+export async function fetchWeightLatest(
+  context: WeightApiContext = 'cones',
+  timeoutMs?: number
+): Promise<number | null> {
+  const started = performance.now();
+  const controller = typeof timeoutMs === 'number' ? new AbortController() : null;
+  const timer =
+    controller && typeof timeoutMs === 'number'
+      ? setTimeout(() => controller.abort(), timeoutMs)
+      : null;
   try {
     const url = await getResolvedWeightApiUrl(context);
     const response = await fetch(url, {
       method: 'GET',
       headers: { 'Content-Type': 'application/json' },
+      signal: controller?.signal,
     });
-    if (!response.ok) return null;
+    const ms = Math.round(performance.now() - started);
+    if (!response.ok) {
+      rememberWeightFetch({ event: 'fetch-failed', context, url, status: response.status, ms });
+      return null;
+    }
     const data = await response.json();
     const w = data?.weight;
-    if (w !== undefined && w !== null) return parseFloat(w);
+    const parsed = w !== undefined && w !== null ? parseFloat(w) : null;
+    const tail = messageTail(data?.message);
+    rememberWeightFetch({
+      event: 'fetch',
+      context,
+      url,
+      status: response.status,
+      ms,
+      filledFromKey: 'weight',
+      weight: parsed,
+      scaleName: data?.scaleName ?? null,
+      weightUnit: data?.weightUnit ?? null,
+      messageTail: tail,
+      weightMatchesMessageTail:
+        parsed !== null && tail !== null && Number.isFinite(parseFloat(tail))
+          ? Math.abs(parsed - parseFloat(tail)) < 0.0005
+          : null,
+    });
+    if (parsed !== null && Number.isFinite(parsed)) return parsed;
     return null;
   } catch (e) {
+    const aborted = e instanceof Error && e.name === 'AbortError';
+    rememberWeightFetch({
+      event: aborted ? 'fetch-timeout' : 'fetch-error',
+      context,
+      ms: Math.round(performance.now() - started),
+      error: aborted ? 'Slow weight' : e instanceof Error ? e.message : String(e),
+    });
     console.error('Failed to fetch weight:', e);
     return null;
+  } finally {
+    if (timer) clearTimeout(timer);
   }
 }

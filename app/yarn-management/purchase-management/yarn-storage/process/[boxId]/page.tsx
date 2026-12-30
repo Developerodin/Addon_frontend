@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "react-hot-toast";
@@ -14,7 +14,7 @@ import yarnPurchaseOrderService from "@/shared/services/yarnPurchaseOrderService
 import yarnBoxService from "@/shared/services/yarnBoxService";
 import { QZTrayLoader, QZTrayStatus, QZTrayUntrustedWarning, QZTrayRequestBlocked } from "@/shared/components/qzTray";
 import { printCones } from "@/shared/utils/qzTray";
-import { fetchWeightLatest } from "@/shared/data/utilities/weightApi";
+import { fetchWeightLatest, getLastWeightFetchLog, logWeightApi } from "@/shared/data/utilities/weightApi";
 
 /**
  * Ensures the Lato Google Font stylesheet exists in document head.
@@ -62,6 +62,10 @@ const formatWeight = (value?: number) =>
 
 /** Maximum cone weight (kg) allowed when entering weight on this page. */
 const MAX_CONE_WEIGHT_KG = 6;
+/** Tablet warning when the knitting scale reply is slower than the measured 11–75 ms range. */
+const SLOW_WEIGHT_MS = 200;
+/** Stop waiting for the knitting scale so a hung read shows an error on the tablet. */
+const WEIGHT_TIMEOUT_MS = 800;
 
 /**
  * Normalizes cone weight field input: allows empty/incomplete decimals, clamps numeric values above {@link MAX_CONE_WEIGHT_KG}.
@@ -152,6 +156,11 @@ const ProcessedBoxPage: React.FC<ProcessedBoxPageProps> = ({ params }) => {
   const [isUpdatingConeId, setIsUpdatingConeId] = useState<string | null>(null);
   const [isPrinting, setIsPrinting] = useState(false);
   const [isFetchingWeight, setIsFetchingWeight] = useState(false);
+  const [tabAlert, setTabAlert] = useState<{
+    tone: "error" | "info";
+    title: string;
+  } | null>(null);
+  const lastFilledWeightRef = useRef<number | null>(null);
 
   // Cone selection state
   const [selectedCones, setSelectedCones] = useState<Set<string>>(new Set());
@@ -346,7 +355,7 @@ const ProcessedBoxPage: React.FC<ProcessedBoxPageProps> = ({ params }) => {
   const fetchLatestWeight = async (): Promise<number | null> => {
     try {
       setIsFetchingWeight(true);
-      const weight = await fetchWeightLatest("knitting");
+      const weight = await fetchWeightLatest("knitting", WEIGHT_TIMEOUT_MS);
       return weight;
     } catch (error) {
       console.error('Failed to fetch weight:', error);
@@ -356,16 +365,63 @@ const ProcessedBoxPage: React.FC<ProcessedBoxPageProps> = ({ params }) => {
     }
   };
 
-  // Fetch weight automatically when a cone row is activated
+  // Fetch weight automatically when a cone row is activated.
+  // Stay on the knitting scale. Clear the previous field value, then fill from the API `weight` key.
   useEffect(() => {
+    if (!activeConeId) return;
+
+    let cancelled = false;
+    const coneId = activeConeId;
+    const cone = cones.find((c) => c._id === coneId);
+    const started = performance.now();
+
+    logWeightApi({
+      event: "cone-activated",
+      coneId,
+      barcode: cone?.barcode ?? null,
+      savedConeWeight: cone?.coneWeight ?? null,
+      scale: "knitting",
+    });
+
+    setConeInputs((prev) => ({
+      ...prev,
+      [coneId]: {
+        coneWeight: "",
+        tearWeight: prev[coneId]?.tearWeight || "",
+        coneStorageId: prev[coneId]?.coneStorageId || "",
+      },
+    }));
+
     const autoFillWeight = async () => {
-      if (!activeConeId) return;
-
       const weight = await fetchLatestWeight();
+      const fetchLog = getLastWeightFetchLog();
+      if (cancelled) {
+        logWeightApi({
+          event: "cone-fill-cancelled",
+          coneId,
+          barcode: cone?.barcode ?? null,
+          apiWeight: weight,
+          ms: Math.round(performance.now() - started),
+        });
+        return;
+      }
+      if (weight === null || weight <= 0) {
+        const timedOut = fetchLog?.event === "fetch-timeout";
+        const reason = timedOut
+          ? "Slow weight"
+          : typeof fetchLog?.error === "string"
+            ? "Scale request failed"
+            : fetchLog?.status
+              ? `Scale error ${String(fetchLog.status)}`
+              : "No weight from scale";
+        setTabAlert({
+          tone: "error",
+          title: reason,
+        });
+        toast.error(reason, { duration: 8000 });
+        return;
+      }
       if (weight !== null && weight > 0) {
-        // Find the cone to get its current data
-        const cone = cones.find(c => c._id === activeConeId);
-
         if (cone) {
           const capped = Math.min(weight, MAX_CONE_WEIGHT_KG);
           if (weight > MAX_CONE_WEIGHT_KG) {
@@ -373,19 +429,63 @@ const ProcessedBoxPage: React.FC<ProcessedBoxPageProps> = ({ params }) => {
               `Scale read ${weight.toFixed(4)} kg exceeds max ${MAX_CONE_WEIGHT_KG} kg; using ${MAX_CONE_WEIGHT_KG} kg.`
             );
           }
-          // Update coneInputs with fetched weight, ensuring all fields exist
-          setConeInputs(prev => ({
+          const sameAsPreviousFill =
+            lastFilledWeightRef.current !== null &&
+            Math.abs(lastFilledWeightRef.current - capped) < 0.0005;
+          const messageMismatch = fetchLog?.weightMatchesMessageTail === false;
+          const requestMs =
+            typeof fetchLog?.ms === "number" ? fetchLog.ms : Math.round(performance.now() - started);
+          const slowWeight = requestMs > SLOW_WEIGHT_MS;
+          logWeightApi({
+            event: "cone-filled",
+            coneId,
+            barcode: cone.barcode,
+            apiWeight: weight,
+            filledWeight: capped,
+            savedConeWeight: cone.coneWeight ?? null,
+            sameAsSavedWeight:
+              typeof cone.coneWeight === "number" && Math.abs(cone.coneWeight - capped) < 0.0005,
+            sameAsPreviousFill,
+            messageMismatch,
+            slowWeight,
+            ms: requestMs,
+          });
+          if (sameAsPreviousFill && slowWeight) {
+            const title = `Previous cone ${capped} kg, slow ${requestMs} ms`;
+            setTabAlert({ tone: "error", title });
+            toast.error(title, { duration: 10000 });
+          } else if (sameAsPreviousFill) {
+            const title = `Previous cone ${capped} kg`;
+            setTabAlert({ tone: "error", title });
+            toast.error(title, { duration: 10000 });
+          } else if (messageMismatch) {
+            const title = `${String(fetchLog?.weight)} kg, latest ${String(fetchLog?.messageTail)}`;
+            setTabAlert({ tone: "error", title });
+            toast.error(title, { duration: 10000 });
+          } else if (slowWeight) {
+            const title = `Slow weight ${requestMs} ms`;
+            setTabAlert({ tone: "error", title });
+            toast.error(title, { duration: 10000 });
+          } else {
+            setTabAlert({
+              tone: "info",
+              title: `${capped} kg`,
+            });
+          }
+          lastFilledWeightRef.current = capped;
+          setConeInputs((prev) => ({
             ...prev,
-            [activeConeId]: {
+            [coneId]: {
               coneWeight: capped.toString(),
-              tearWeight: prev[activeConeId]?.tearWeight || '',
-              coneStorageId: prev[activeConeId]?.coneStorageId || ''
-            }
+              tearWeight: prev[coneId]?.tearWeight || "",
+              coneStorageId: prev[coneId]?.coneStorageId || "",
+            },
           }));
 
           // Auto-focus Storage Location after weight is fetched (tear weight is pre-filled)
           setTimeout(() => {
-            const storageInput = document.querySelector(`input[data-cone-storage="${activeConeId}"]`) as HTMLInputElement;
+            if (cancelled) return;
+            const storageInput = document.querySelector(`input[data-cone-storage="${coneId}"]`) as HTMLInputElement;
             if (storageInput) {
               storageInput.focus();
               storageInput.select();
@@ -395,8 +495,11 @@ const ProcessedBoxPage: React.FC<ProcessedBoxPageProps> = ({ params }) => {
       }
     };
 
-    autoFillWeight();
-  }, [activeConeId, cones]);
+    void autoFillWeight();
+    return () => {
+      cancelled = true;
+    };
+  }, [activeConeId]);
 
   // Focus weight input when a cone is activated
   useEffect(() => {
@@ -459,7 +562,11 @@ const ProcessedBoxPage: React.FC<ProcessedBoxPageProps> = ({ params }) => {
     const scannedValue = barcodeScanValue.trim();
 
     if (!scannedValue) {
-      toast.error("Please scan a cone barcode");
+      setTabAlert({
+        tone: "error",
+        title: "Scan barcode",
+      });
+      toast.error("Scan barcode");
       return;
     }
 
@@ -470,7 +577,11 @@ const ProcessedBoxPage: React.FC<ProcessedBoxPageProps> = ({ params }) => {
     );
 
     if (!foundCone) {
-      toast.error("Cone barcode not found");
+      setTabAlert({
+        tone: "error",
+        title: `Not found (${scannedValue.length})`,
+      });
+      toast.error(`Not found (${scannedValue.length})`, { duration: 8000 });
       setBarcodeScanValue("");
       return;
     }
@@ -483,6 +594,16 @@ const ProcessedBoxPage: React.FC<ProcessedBoxPageProps> = ({ params }) => {
       return;
     }
 
+    logWeightApi({
+      event: "cone-scan",
+      scannedValue,
+      scannedLength: scannedValue.length,
+      barcode: foundCone.barcode,
+      barcodeLength: foundCone.barcode.length,
+      scanMatchesBarcode: scannedValue.toLowerCase() === foundCone.barcode.toLowerCase(),
+      coneId: foundCone._id,
+      savedConeWeight: foundCone.coneWeight ?? null,
+    });
     setActiveConeId(foundCone._id);
     setBarcodeScanValue("");
     toast.success(`Cone ${foundCone.barcode} activated`);
@@ -1085,6 +1206,36 @@ const ProcessedBoxPage: React.FC<ProcessedBoxPageProps> = ({ params }) => {
                 <p className="text-[10px] text-gray-500 mt-1">
                   Scan a cone barcode, update cone & tear weights, then press Enter to submit.
                 </p>
+              </div>
+            )}
+
+            {tabAlert && (
+              <div
+                className={`mb-3 border-l-4 p-2 rounded-r-lg shadow-sm ${
+                  tabAlert.tone === "error"
+                    ? "bg-red-50 border-red-500"
+                    : "bg-emerald-50 border-emerald-500"
+                }`}
+                role="alert"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <p
+                      className={`text-xs font-semibold ${
+                        tabAlert.tone === "error" ? "text-red-900" : "text-emerald-900"
+                      }`}
+                    >
+                      {tabAlert.title}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    className="text-[10px] font-semibold underline shrink-0"
+                    onClick={() => setTabAlert(null)}
+                  >
+                    Close
+                  </button>
+                </div>
               </div>
             )}
 
